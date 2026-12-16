@@ -18,6 +18,7 @@ uniform vec3 uSpotDir;
 uniform vec3 uLightColor;
 uniform float uLightIntensity;
 uniform float uApplyOutput; // 1.0 when rendering directly without EffectComposer OutputPass
+uniform float uExposure;
 
 in vec2 vUv;
 in vec3 vWorldPos;
@@ -29,16 +30,32 @@ out vec4 fragColor;
 
 const float PI = 3.14159265359;
 
-vec3 acesToneMap(vec3 x) {
-  const float a = 2.51;
-  const float b = 0.03;
-  const float c = 2.43;
-  const float d = 0.59;
-  const float e = 0.14;
-  return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
+// Exact Three.js ACESFilmicToneMapping (Stephen Hill fit), prefixed to avoid Three.js preamble collisions
+vec3 impastoRRTAndODTFit(vec3 v) {
+  vec3 a = v * (v + 0.0245786) - 0.000090537;
+  vec3 b = v * (0.983729 * v + 0.4329510) + 0.238081;
+  return a / b;
 }
 
-vec3 linearToSrgb(vec3 c) {
+vec3 impastoAcesToneMap(vec3 color) {
+  const mat3 ACESInputMat = mat3(
+    vec3(0.59719, 0.07600, 0.02840),
+    vec3(0.35458, 0.90834, 0.13383),
+    vec3(0.04823, 0.01566, 0.83777)
+  );
+  const mat3 ACESOutputMat = mat3(
+    vec3( 1.60475, -0.10208, -0.00327),
+    vec3(-0.53108,  1.10813, -0.07276),
+    vec3(-0.07367, -0.00605,  1.07602)
+  );
+  color *= uExposure / 0.6;
+  color = ACESInputMat * color;
+  color = impastoRRTAndODTFit(color);
+  color = ACESOutputMat * color;
+  return clamp(color, 0.0, 1.0);
+}
+
+vec3 impastoLinearToSrgb(vec3 c) {
   vec3 lo = c * 12.92;
   vec3 hi = 1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055;
   return mix(lo, hi, step(vec3(0.0031308), c));
@@ -46,7 +63,7 @@ vec3 linearToSrgb(vec3 c) {
 
 vec4 finalizeOutput(vec3 linearColor) {
   if (uApplyOutput > 0.5) {
-    return vec4(linearToSrgb(acesToneMap(linearColor)), 1.0);
+    return vec4(impastoLinearToSrgb(impastoAcesToneMap(linearColor)), 1.0);
   }
   return vec4(linearColor, 1.0);
 }
@@ -94,43 +111,45 @@ vec3 evalGalleryEnv(vec3 R_world, float rough) {
   return env;
 }
 
-vec2 parallaxOcclusionMapping(vec2 uv, vec3 V_ts, float pomMeters, vec2 uvDx, vec2 uvDy, float lodWeight) {
+vec2 parallaxOcclusionMapping(vec2 uv, vec3 V_ts, float pomMeters, float mipLod, float lodWeight) {
   if (pomMeters <= 0.0001 || lodWeight <= 0.01) return uv;
 
   vec2 edgeDist = min(uv, 1.0 - uv);
-  float borderFade = smoothstep(0.0, 0.018, min(edgeDist.x, edgeDist.y));
+  float borderFade = smoothstep(0.0, 0.022, min(edgeDist.x, edgeDist.y));
   float effMeters = pomMeters * borderFade * lodWeight;
   if (effMeters <= 0.0001) return uv;
 
-  float absVz = clamp(abs(V_ts.z), 0.05, 1.0);
-  float numLayers = floor(mix(34.0, 10.0, absVz) * mix(0.45, 1.0, lodWeight));
-  numLayers = max(8.0, numLayers);
+  float absVz = clamp(abs(V_ts.z), 0.12, 1.0);
+  float numLayers = floor(mix(14.0, 7.0, absVz) * mix(0.6, 1.0, lodWeight));
+  numLayers = max(6.0, numLayers);
   float layerDepth = 1.0 / numLayers;
 
-  vec2 maxOffsetUv = (V_ts.xy / (absVz + 0.42)) * (effMeters / uCanvasSize);
+  // Clamp physical UV offset so tiny mini canvases never tear or smear at steep angles
+  vec2 maxUvPerAxis = min(vec2(effMeters) / uCanvasSize, vec2(0.014));
+  vec2 maxOffsetUv = (V_ts.xy / (absVz + 0.45)) * maxUvPerAxis;
   vec2 deltaUv = maxOffsetUv / numLayers;
 
-  float jitter = ign(gl_FragCoord.xy) * 0.5;
+  float jitter = ign(gl_FragCoord.xy) * 0.35;
   float currLayerDepth = jitter * layerDepth;
   vec2 currUv = uv - deltaUv * jitter;
-  float currMapDepth = 1.0 - textureGrad(uDataMap, clamp(currUv, 0.0005, 0.9995), uvDx, uvDy).r;
+  float currMapDepth = 1.0 - textureLod(uDataMap, clamp(currUv, 0.0005, 0.9995), mipLod).r;
 
-  for (int i = 0; i < 38; i++) {
+  for (int i = 0; i < 16; i++) {
     if (float(i) >= numLayers || currLayerDepth >= currMapDepth) break;
     currUv -= deltaUv;
     currLayerDepth += layerDepth;
-    currMapDepth = 1.0 - textureGrad(uDataMap, clamp(currUv, 0.0005, 0.9995), uvDx, uvDy).r;
+    currMapDepth = 1.0 - textureLod(uDataMap, clamp(currUv, 0.0005, 0.9995), mipLod).r;
   }
 
   vec2 prevUv = currUv + deltaUv;
   float prevLayerDepth = max(0.0, currLayerDepth - layerDepth);
   float a = 0.0;
   float b = 1.0;
-  for (int j = 0; j < 5; j++) {
+  for (int j = 0; j < 3; j++) {
     float mid = 0.5 * (a + b);
     vec2 testUv = mix(prevUv, currUv, mid);
     float testLayer = mix(prevLayerDepth, currLayerDepth, mid);
-    float testDepth = 1.0 - textureGrad(uDataMap, clamp(testUv, 0.0005, 0.9995), uvDx, uvDy).r;
+    float testDepth = 1.0 - textureLod(uDataMap, clamp(testUv, 0.0005, 0.9995), mipLod).r;
     if (testLayer < testDepth) {
       a = mid;
     } else {
@@ -141,32 +160,33 @@ vec2 parallaxOcclusionMapping(vec2 uv, vec3 V_ts, float pomMeters, vec2 uvDx, ve
   return clamp(mix(prevUv, currUv, 0.5 * (a + b)), 0.0005, 0.9995);
 }
 
-float computeSelfShadow(vec2 uv, float startH, vec3 L_ts, float pomMeters, vec2 uvDx, vec2 uvDy, float lodWeight) {
-  if (L_ts.z <= 0.03 || pomMeters <= 0.0001 || uShadowStrength <= 0.001 || lodWeight <= 0.01) return 1.0;
+float computeSelfShadow(vec2 uv, float startH, vec3 L_ts, float pomMeters, float mipLod, float lodWeight) {
+  if (L_ts.z <= 0.04 || pomMeters <= 0.0001 || uShadowStrength <= 0.001 || lodWeight <= 0.01) return 1.0;
 
   float remainH = max(0.0, 1.0 - startH);
-  if (remainH < 0.025) return 1.0;
+  if (remainH < 0.04) return 1.0;
 
-  const int STEPS = 10;
-  vec2 totalRayUv = (L_ts.xy / (L_ts.z + 0.36)) * (remainH * pomMeters * 1.25 / uCanvasSize);
-  float jitter = ign(gl_FragCoord.xy + 19.37);
+  const int STEPS = 6;
+  vec2 rayUvScale = min(vec2(remainH * pomMeters * 1.15) / uCanvasSize, vec2(0.011));
+  vec2 totalRayUv = (L_ts.xy / (L_ts.z + 0.42)) * rayUvScale;
+  float jitter = ign(gl_FragCoord.xy + 19.37) * 0.35;
 
   float occlusion = 0.0;
   for (int i = 1; i <= STEPS; i++) {
-    float frac = (float(i) - 0.5 * jitter) / float(STEPS);
+    float frac = (float(i) - jitter) / float(STEPS);
     vec2 sampleUv = uv + totalRayUv * frac;
     if (sampleUv.x <= 0.001 || sampleUv.x >= 0.999 || sampleUv.y <= 0.001 || sampleUv.y >= 0.999) break;
 
     float rayH = startH + remainH * frac;
-    float sampleH = textureGrad(uDataMap, sampleUv, uvDx, uvDy).r;
+    float sampleH = textureLod(uDataMap, sampleUv, mipLod).r;
     float diff = sampleH - rayH;
-    if (diff > 0.003) {
-      float penumbra = diff / max(frac, 0.25);
-      occlusion = max(occlusion, penumbra * 1.42);
+    if (diff > 0.012) {
+      float penumbra = (diff - 0.012) / max(frac, 0.32);
+      occlusion = max(occlusion, penumbra * 1.35);
     }
   }
 
-  return clamp(1.0 - clamp(occlusion, 0.0, 1.0) * uShadowStrength * lodWeight, 0.16, 1.0);
+  return clamp(1.0 - clamp(occlusion, 0.0, 1.0) * uShadowStrength * lodWeight, 0.42, 1.0);
 }
 
 void main() {
@@ -191,23 +211,26 @@ void main() {
   vec3 V_ts = normalize(vec3(dot(V_world, T), dot(V_world, B), dot(V_world, Ng)));
   vec3 L_ts = normalize(vec3(dot(L_world, T), dot(L_world, B), dot(L_world, Ng)));
 
-  // Distance LOD: full detail < 3.4m, fade out cleanly by 6.8m
+  // Distance LOD: full millimeter POM/shadow detail < 2.2m, fade cleanly by 4.5m for high FPS
   float camDist = length(cameraPosition - vWorldPos);
-  float lodWeight = 1.0 - smoothstep(3.4, 6.8, camDist);
+  float lodWeight = 1.0 - smoothstep(2.2, 4.5, camDist);
 
   vec2 uvDx = dFdx(vUv);
   vec2 uvDy = dFdy(vUv);
+  vec2 texSize = vec2(textureSize(uDataMap, 0));
+  float maxDeriv = max(length(uvDx * texSize), length(uvDy * texSize));
+  float mipLod = clamp(log2(max(maxDeriv, 1.0)), 0.0, 4.0);
 
   float spotCos = dot(-L_world, normalize(uSpotDir));
   float spotFalloff = smoothstep(0.24, 0.82, spotCos);
-  float atten = (uLightIntensity / (1.0 + 0.20 * dist * dist)) * mix(0.32, 1.0, spotFalloff);
+  float atten = (uLightIntensity / (1.0 + 0.20 * dist * dist)) * mix(0.35, 1.0, spotFalloff);
 
   vec2 uv = vUv;
   if (uMode > 1.5) {
-    uv = parallaxOcclusionMapping(vUv, V_ts, uPomMeters, uvDx, uvDy, lodWeight);
+    uv = parallaxOcclusionMapping(vUv, V_ts, uPomMeters, mipLod, lodWeight);
   }
 
-  vec4 data = textureGrad(uDataMap, uv, uvDx, uvDy);
+  vec4 data = textureLod(uDataMap, uv, mipLod);
   float heightVal = data.r;
   float baseRough = data.g;
   float cavityAO  = data.b;
@@ -215,16 +238,16 @@ void main() {
 
   vec3 albedo = textureGrad(uAlbedoMap, uv, uvDx, uvDy).rgb;
 
-  float normalAmp = (uMode > 1.5) ? mix(0.65, 1.38, clamp(uPomMeters / 0.022, 0.0, 1.0)) : 0.85;
+  float normalAmp = (uMode > 1.5) ? mix(0.80, 1.42, clamp(uPomMeters / 0.008, 0.0, 1.0)) : 0.65;
   vec3 nSample = textureGrad(uNormalMap, uv, uvDx, uvDy).rgb * 2.0 - 1.0;
-  vec3 N_ts = normalize(vec3(nSample.x * normalAmp, nSample.y * normalAmp, max(0.25, nSample.z)));
+  vec3 N_ts = normalize(vec3(nSample.x * normalAmp, nSample.y * normalAmp, max(0.28, nSample.z)));
 
   // Valve Specular Anti-Aliasing
   vec3 dndu = dFdx(N_ts);
   vec3 dndv = dFdy(N_ts);
-  float variance = clamp(dot(dndu, dndu) + dot(dndv, dndv), 0.0, 0.5);
-  float kernelRough2 = min(2.0 * variance, 0.16);
-  float aaRough = sqrt(clamp(baseRough * baseRough + kernelRough2, 0.06, 1.0));
+  float variance = clamp(dot(dndu, dndu) + dot(dndv, dndv), 0.0, 0.45);
+  float kernelRough2 = min(1.8 * variance, 0.14);
+  float aaRough = sqrt(clamp(baseRough * baseRough + kernelRough2, 0.05, 1.0));
 
   vec3 H_ts = normalize(L_ts + V_ts);
   float NdotL = max(dot(N_ts, L_ts), 0.0);
@@ -237,59 +260,59 @@ void main() {
     float F = F_Schlick(VdotH, 0.04);
     float spec = D_GGX(NdotH, a2) * V_SmithGGX(NdotV, NdotL, a2) * F * NdotL;
     vec3 diff = (albedo / PI) * (1.0 - F) * NdotL;
-    vec3 amb = albedo * (0.18 + uAmbient * 0.52);
-    vec3 col = amb + (diff * 2.8 + vec3(spec) * 1.2) * uLightColor * atten;
+    vec3 amb = albedo * (0.18 + uAmbient * 0.50);
+    vec3 col = amb + (diff * 2.6 + vec3(spec) * 0.85) * uLightColor * atten;
     fragColor = finalizeOutput(col);
     return;
   }
 
-  float selfShadow = computeSelfShadow(uv, heightVal, L_ts, uPomMeters, uvDx, uvDy, lodWeight);
+  float selfShadow = computeSelfShadow(uv, heightVal, L_ts, uPomMeters, mipLod, lodWeight);
 
-  // Colored Multi-Bounce Self-Shadow
-  vec3 bounceTint = pow(max(albedo, vec3(0.015)), vec3(1.42)) * 0.56 + vec3(0.04, 0.035, 0.06);
+  // Clean Pastel Multi-Bounce Self-Shadow (luminous colored crevices, never muddy grey)
+  vec3 bounceTint = albedo * (0.40 + 0.42 * albedo) + vec3(0.03, 0.025, 0.04);
   vec3 coloredShadow = mix(bounceTint, vec3(1.0), selfShadow);
 
-  // Chromatic Wrap Diffuse + Grazing Ridge SSS
-  vec3 wrapRGB = vec3(0.42, 0.32, 0.24) * uSssStrength;
+  // Subtle Chromatic Wrap Diffuse (keeps crisp sculptural relief contrast) + Creamy Ridge SSS
+  vec3 wrapRGB = vec3(0.18, 0.12, 0.08) * uSssStrength;
   vec3 wrapDiff = max(vec3(0.0), (vec3(dot(N_ts, L_ts)) + wrapRGB) / (vec3(1.0) + wrapRGB));
 
   float lumLinear = dot(albedo, vec3(0.2126, 0.7152, 0.0722));
   vec3 transDir = normalize(L_ts + N_ts * 0.45);
-  float backScatter = pow(clamp(dot(V_ts, -transDir), 0.0, 1.0), 2.5);
-  float ridgeMask = smoothstep(0.45, 0.92, heightVal) * smoothstep(0.28, 0.90, lumLinear);
-  vec3 sssGlow = mix(albedo, vec3(1.0, 0.95, 0.90), 0.32) * ridgeMask * (0.28 + 0.72 * backScatter) * uSssStrength * 0.22;
+  float backScatter = pow(clamp(dot(V_ts, -transDir), 0.0, 1.0), 2.2);
+  float ridgeMask = smoothstep(0.42, 0.90, heightVal) * smoothstep(0.22, 0.88, lumLinear);
+  vec3 sssGlow = mix(albedo, vec3(1.0, 0.96, 0.91), 0.35) * ridgeMask * (0.35 + 0.65 * backScatter) * uSssStrength * 0.28;
 
-  // Base Pigment GGX
+  // Base Pigment GGX (crisp directional glint on knife-edge facets)
   float a2Base = aaRough * aaRough;
   float F_base = F_Schlick(VdotH, 0.04);
   float specBase = D_GGX(NdotH, a2Base) * V_SmithGGX(NdotV, NdotL, a2Base) * F_base * NdotL;
 
-  // Smooth Mipmap Clearcoat Layer
-  vec3 nCoatSample = textureLod(uNormalMap, uv, 1.8).rgb * 2.0 - 1.0;
-  vec3 N_coat = normalize(vec3(nCoatSample.x * normalAmp * 0.52, nCoatSample.y * normalAmp * 0.52, max(0.35, nCoatSample.z)));
+  // Sculpted Acrylic Clearcoat Layer (tracks brushstroke topography cleanly without plastic haze)
+  vec3 nCoatSample = textureLod(uNormalMap, uv, max(mipLod, 0.85)).rgb * 2.0 - 1.0;
+  vec3 N_coat = normalize(vec3(nCoatSample.x * normalAmp * 0.72, nCoatSample.y * normalAmp * 0.72, max(0.32, nCoatSample.z)));
   float NcDotL = max(dot(N_coat, L_ts), 0.0);
   float NcDotV = max(dot(N_coat, V_ts), 0.001);
   float NcDotH = max(dot(N_coat, H_ts), 0.0);
 
-  float coatRough = mix(0.24, 0.11, coatMask);
-  float aaCoatRough = sqrt(clamp(coatRough * coatRough + kernelRough2 * 0.5, 0.015, 1.0));
+  float coatRough = mix(0.25, 0.10, coatMask);
+  float aaCoatRough = sqrt(clamp(coatRough * coatRough + kernelRough2 * 0.45, 0.015, 1.0));
   float a2Coat = aaCoatRough * aaCoatRough;
   float F_coat = F_Schlick(VdotH, 0.045);
   float coatWeight = uClearcoat * coatMask;
   float specCoat = D_GGX(NcDotH, a2Coat) * V_SmithGGX(NcDotV, NcDotL, a2Coat) * F_coat * NcDotL * coatWeight;
 
-  float diffuseEnergy = (1.0 - F_base) * (1.0 - F_coat * coatWeight * 0.72);
-  vec3 directDiffuse = (albedo * wrapDiff * diffuseEnergy + sssGlow) * uLightColor * atten * 0.96 * coloredShadow;
-  vec3 directSpec = uLightColor * (specBase * 1.25 + specCoat * 2.0) * atten * selfShadow;
+  float diffuseEnergy = (1.0 - F_base) * (1.0 - F_coat * coatWeight * 0.55);
+  vec3 directDiffuse = (albedo * wrapDiff * diffuseEnergy * 1.12 + sssGlow) * uLightColor * atten * coloredShadow;
+  vec3 directSpec = uLightColor * (specBase * 1.15 + specCoat * 1.9) * atten * mix(0.55, 1.0, selfShadow);
 
   vec3 N_coat_world = normalize(TBN * N_coat);
   vec3 R_world = reflect(-V_world, N_coat_world);
   vec3 envRefl = evalGalleryEnv(R_world, aaCoatRough);
-  float F_env = F_Schlick(NcDotV, 0.045);
+  float F_env = F_Schlick(NcDotV, 0.04);
 
-  float aoTerm = mix(0.72, 1.0, smoothstep(0.10, 0.78, cavityAO));
-  vec3 ambientDiffuse = albedo * (0.14 + uAmbient * 0.48) * aoTerm;
-  vec3 ambientSpec = envRefl * F_env * (0.28 + coatWeight * 0.65) * (0.42 + uAmbient * 0.85) * aoTerm;
+  float aoTerm = mix(0.84, 1.0, smoothstep(0.10, 0.78, cavityAO));
+  vec3 ambientDiffuse = albedo * (0.16 + uAmbient * 0.50) * aoTerm;
+  vec3 ambientSpec = envRefl * F_env * (0.09 + coatWeight * 0.22) * (0.35 + uAmbient * 0.55) * aoTerm;
 
   vec3 finalColor = ambientDiffuse + ambientSpec + directDiffuse + directSpec;
   fragColor = finalizeOutput(finalColor);

@@ -33,6 +33,8 @@ export class GalleryController {
   private pointerDownPos = new THREE.Vector2();
   private lastPointer = new THREE.Vector2();
   private mouseNDC = new THREE.Vector2(0, 0);
+  private hoverClient = new THREE.Vector2(0, 0);
+  private hoverDirty = false;
 
   private walkTarget: THREE.Vector3 | null = null;
   private floorMarker: THREE.Mesh;
@@ -52,6 +54,14 @@ export class GalleryController {
   private savedExploreYaw = 0;
   private savedExplorePitch = 0;
   private isExitingInspect = false;
+
+  // Reusable scratch vectors to avoid per-frame GC allocations
+  private _forward = new THREE.Vector3();
+  private _right = new THREE.Vector3();
+  private _delta = new THREE.Vector3();
+  private _toTarget = new THREE.Vector3();
+  private _targetLight = new THREE.Vector3();
+  private _look = new THREE.Vector3();
 
   constructor(
     scene: THREE.Scene,
@@ -257,7 +267,8 @@ export class GalleryController {
         this.pitch = THREE.MathUtils.clamp(this.pitch + dy * 0.0024, -0.55, 0.58);
         this.applyExploreCameraRotation();
       } else if (this.mode === 'explore' && !this.camTransition) {
-        this.updateHover(e.clientX, e.clientY);
+        this.hoverClient.set(e.clientX, e.clientY);
+        this.hoverDirty = true;
       }
     });
 
@@ -346,8 +357,8 @@ export class GalleryController {
       this.camTransition.progress = Math.min(1, this.camTransition.progress + dt * 1.9);
       const t = 1 - Math.pow(1 - this.camTransition.progress, 3);
       this.camera.position.lerpVectors(this.camTransition.startPos, this.camTransition.endPos, t);
-      const look = new THREE.Vector3().lerpVectors(this.camTransition.startTarget, this.camTransition.endTarget, t);
-      this.camera.lookAt(look);
+      this._look.lerpVectors(this.camTransition.startTarget, this.camTransition.endTarget, t);
+      this.camera.lookAt(this._look);
       if (this.camTransition.progress >= 1) {
         const done = this.camTransition.onDone;
         this.camTransition = null;
@@ -356,31 +367,36 @@ export class GalleryController {
       return;
     }
 
-    // 2. Explore Mode movement
+    // 2. Explore Mode movement & rAF-throttled hover raycast
     if (this.mode === 'explore') {
+      if (this.hoverDirty) {
+        this.hoverDirty = false;
+        this.updateHover(this.hoverClient.x, this.hoverClient.y);
+      }
+
       const moveSpeed = 2.9 * dt;
-      const forward = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
-      const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
-      const delta = new THREE.Vector3();
+      this._forward.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
+      this._right.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+      this._delta.set(0, 0, 0);
 
-      if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) delta.add(forward);
-      if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) delta.sub(forward);
-      if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) delta.add(right);
-      if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) delta.sub(right);
+      if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) this._delta.add(this._forward);
+      if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) this._delta.sub(this._forward);
+      if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) this._delta.add(this._right);
+      if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) this._delta.sub(this._right);
 
-      if (delta.lengthSq() > 0.0001) {
-        delta.normalize().multiplyScalar(moveSpeed);
-        this.camera.position.add(delta);
+      if (this._delta.lengthSq() > 0.0001) {
+        this._delta.normalize().multiplyScalar(moveSpeed);
+        this.camera.position.add(this._delta);
         this.walkTarget = null;
         this.floorMarker.visible = false;
       } else if (this.walkTarget) {
-        const toTarget = this.walkTarget.clone().sub(this.camera.position);
-        const dist = toTarget.length();
+        this._toTarget.copy(this.walkTarget).sub(this.camera.position);
+        const dist = this._toTarget.length();
         if (dist < 0.06) {
           this.walkTarget = null;
           this.floorMarker.visible = false;
         } else {
-          this.camera.position.add(toTarget.normalize().multiplyScalar(Math.min(dist, 3.2 * dt)));
+          this.camera.position.add(this._toTarget.normalize().multiplyScalar(Math.min(dist, 3.2 * dt)));
         }
       }
 
@@ -393,7 +409,7 @@ export class GalleryController {
     if (this.mode === 'inspect' && this.focusedArtwork) {
       this.orbit.update();
       const art = this.focusedArtwork;
-      const targetLight = new THREE.Vector3();
+      const targetLight = this._targetLight;
 
       if (this.inspectLightMode === 'fixed') {
         targetLight.copy(art.defaultLightPos);

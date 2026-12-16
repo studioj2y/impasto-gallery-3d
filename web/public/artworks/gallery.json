@@ -47,10 +47,10 @@
       "edgeColor": "#beb1a5",
       "spotKelvin": 3900,
       "material": {
-        "pomMm": 15.0,
-        "shadowStrength": 0.74,
-        "sssStrength": 0.58,
-        "clearcoat": 0.7
+        "pomMm": 5.2,
+        "shadowStrength": 0.68,
+        "sssStrength": 0.56,
+        "clearcoat": 0.72
       }
     },
     {
@@ -71,8 +71,8 @@
       "edgeColor": "#998bb6",
       "spotKelvin": 4050,
       "material": {
-        "pomMm": 12.5,
-        "shadowStrength": 0.72,
+        "pomMm": 3.6,
+        "shadowStrength": 0.65,
         "sssStrength": 0.5,
         "clearcoat": 0.72
       }
@@ -95,9 +95,9 @@
       "edgeColor": "#d6d1ce",
       "spotKelvin": 3900,
       "material": {
-        "pomMm": 11.5,
-        "shadowStrength": 0.66,
-        "sssStrength": 0.58,
+        "pomMm": 3.2,
+        "shadowStrength": 0.62,
+        "sssStrength": 0.56,
         "clearcoat": 0.66
       }
     },
@@ -119,10 +119,10 @@
       "edgeColor": "#d9c9b9",
       "spotKelvin": 3850,
       "material": {
-        "pomMm": 15.0,
-        "shadowStrength": 0.72,
-        "sssStrength": 0.62,
-        "clearcoat": 0.68
+        "pomMm": 5.2,
+        "shadowStrength": 0.68,
+        "sssStrength": 0.6,
+        "clearcoat": 0.7
       }
     },
     {
@@ -143,9 +143,9 @@
       "edgeColor": "#d1c3c0",
       "spotKelvin": 3900,
       "material": {
-        "pomMm": 12.0,
-        "shadowStrength": 0.68,
-        "sssStrength": 0.6,
+        "pomMm": 3.2,
+        "shadowStrength": 0.62,
+        "sssStrength": 0.58,
         "clearcoat": 0.66
       }
     },
@@ -167,9 +167,9 @@
       "edgeColor": "#d2cfc7",
       "spotKelvin": 3950,
       "material": {
-        "pomMm": 12.5,
-        "shadowStrength": 0.7,
-        "sssStrength": 0.56,
+        "pomMm": 3.6,
+        "shadowStrength": 0.64,
+        "sssStrength": 0.54,
         "clearcoat": 0.68
       }
     },
@@ -191,10 +191,10 @@
       "edgeColor": "#cbb2b9",
       "spotKelvin": 3900,
       "material": {
-        "pomMm": 13.5,
-        "shadowStrength": 0.7,
-        "sssStrength": 0.58,
-        "clearcoat": 0.66
+        "pomMm": 4.4,
+        "shadowStrength": 0.65,
+        "sssStrength": 0.56,
+        "clearcoat": 0.68
       }
     },
     {
@@ -215,9 +215,9 @@
       "edgeColor": "#cfc0bc",
       "spotKelvin": 3950,
       "material": {
-        "pomMm": 13.5,
-        "shadowStrength": 0.72,
-        "sssStrength": 0.56,
+        "pomMm": 4.2,
+        "shadowStrength": 0.66,
+        "sssStrength": 0.54,
         "clearcoat": 0.68
       }
     },
@@ -239,10 +239,10 @@
       "edgeColor": "#dfc5c0",
       "spotKelvin": 3900,
       "material": {
-        "pomMm": 13.5,
-        "shadowStrength": 0.7,
-        "sssStrength": 0.6,
-        "clearcoat": 0.66
+        "pomMm": 4.4,
+        "shadowStrength": 0.65,
+        "sssStrength": 0.58,
+        "clearcoat": 0.68
       }
     }
   ]

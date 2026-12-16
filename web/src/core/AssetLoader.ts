@@ -8,6 +8,19 @@ export interface LoadedPackedMaps {
   data: THREE.Texture;
 }
 
+export interface PreparedArtworkExtract {
+  id: string;
+  width: number;
+  height: number;
+  ctx: CanvasRenderingContext2D;
+}
+
+export interface ArtworkPreviewResult {
+  origTex: THREE.Texture;
+  prepared?: PreparedArtworkExtract;
+  offlineMaps?: LoadedPackedMaps;
+}
+
 export class AssetLoader {
   private worker: Worker;
   private pending = new Map<string, { resolve: (res: ExtractWorkerResponse) => void; reject: (err: Error) => void }>();
@@ -42,22 +55,19 @@ export class AssetLoader {
     };
   }
 
-  private configureTexture(tex: THREE.Texture, isColor: boolean): THREE.Texture {
+  private configureTexture(tex: THREE.Texture, isColor: boolean, useAniso = true): THREE.Texture {
     tex.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
     tex.wrapS = THREE.ClampToEdgeWrapping;
     tex.wrapT = THREE.ClampToEdgeWrapping;
     tex.generateMipmaps = true;
     tex.minFilter = THREE.LinearMipmapLinearFilter;
     tex.magFilter = THREE.LinearFilter;
-    tex.anisotropy = this.maxAniso;
+    tex.anisotropy = useAniso ? this.maxAniso : 1;
     tex.needsUpdate = true;
     return tex;
   }
 
-  async loadArtworkTextures(
-    cfg: ArtworkConfig,
-    onOriginalReady: (origTex: THREE.Texture) => void
-  ): Promise<LoadedPackedMaps> {
+  async loadPreview(cfg: ArtworkConfig): Promise<ArtworkPreviewResult> {
     // Mode B: Direct offline high-precision 3-map load (M2 pipeline ready)
     if (cfg.mode === 'offline' && cfg.maps) {
       const [albedo, normal, data] = await Promise.all([
@@ -65,25 +75,17 @@ export class AssetLoader {
         this.textureLoader.loadAsync(cfg.maps.normal),
         this.textureLoader.loadAsync(cfg.maps.data)
       ]);
-      this.configureTexture(albedo, true);
-      this.configureTexture(normal, false);
-      this.configureTexture(data, false);
-      onOriginalReady(albedo);
-      return { albedo, normal, data };
+      this.configureTexture(albedo, true, true);
+      this.configureTexture(normal, false, true);
+      this.configureTexture(data, false, false);
+      return { origTex: albedo, offlineMaps: { albedo, normal, data } };
     }
 
-    // Mode A: Single JPEG or built-in demo -> immediate flat preview + async Worker extraction
-    const sourceEl = await this.loadSourceElement(cfg);
-    const maxDim = Math.max(...cfg.physicalSize) >= 0.9 ? 1536 : 1024;
-    return this.extractFromImageSource(cfg.id, sourceEl, onOriginalReady, maxDim);
-  }
+    // Mode A: Fast parallel image load -> immediate wall preview before Worker extraction
+    const source = await this.loadSourceElement(cfg);
+    const maxPhys = Math.max(...cfg.physicalSize);
+    const maxDim = maxPhys >= 0.9 ? 1024 : (maxPhys >= 0.45 ? 768 : 512);
 
-  async extractFromImageSource(
-    id: string,
-    source: HTMLImageElement | HTMLCanvasElement,
-    onOriginalReady: (origTex: THREE.Texture) => void,
-    maxDim = 1024
-  ): Promise<LoadedPackedMaps> {
     const srcW = source instanceof HTMLImageElement ? source.naturalWidth : source.width;
     const srcH = source instanceof HTMLImageElement ? source.naturalHeight : source.height;
     const scale = Math.min(1, maxDim / Math.max(srcW, srcH));
@@ -93,13 +95,18 @@ export class AssetLoader {
     const canvas = document.createElement('canvas');
     canvas.width = w;
     canvas.height = h;
-    const ctx = canvas.getContext('2d')!;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
     ctx.drawImage(source, 0, 0, w, h);
 
-    // Show immediate flat preview on wall while Worker computes relief maps
-    const origTex = this.configureTexture(new THREE.CanvasTexture(canvas), true);
-    onOriginalReady(origTex);
+    const origTex = this.configureTexture(new THREE.CanvasTexture(canvas), true, true);
+    return {
+      origTex,
+      prepared: { id: cfg.id, width: w, height: h, ctx }
+    };
+  }
 
+  async extractPrepared(prepared: PreparedArtworkExtract): Promise<LoadedPackedMaps> {
+    const { id, width: w, height: h, ctx } = prepared;
     const imgData = ctx.getImageData(0, 0, w, h);
     const reqId = `${id}-${performance.now()}`;
 
@@ -110,9 +117,9 @@ export class AssetLoader {
         width: w,
         height: h,
         pixels: imgData.data,
-        highFreqWeight: 0.84,
-        delightStrength: 0.40,
-        canvasGrain: 0.18
+        highFreqWeight: 0.86,
+        delightStrength: 0.22,
+        canvasGrain: 0.14
       };
       try {
         this.worker.postMessage(payload, [imgData.data.buffer]);
@@ -131,9 +138,10 @@ export class AssetLoader {
     normal.flipY = true;
     data.flipY = true;
 
-    this.configureTexture(albedo, true);
-    this.configureTexture(normal, false);
-    this.configureTexture(data, false);
+    this.configureTexture(albedo, true, true);
+    this.configureTexture(normal, false, true);
+    // Keep data map anisotropy=1 so POM/self-shadow raymarching avoids 8x hardware tap multiplication
+    this.configureTexture(data, false, false);
 
     return { albedo, normal, data };
   }

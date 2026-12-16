@@ -44,7 +44,8 @@ export class ImpastoMaterial extends THREE.ShaderMaterial {
         uSpotDir: { value: new THREE.Vector3(0, -0.5, -0.86).normalize() },
         uLightColor: { value: kelvinToColor(spotKelvin) },
         uLightIntensity: { value: 1.35 },
-        uApplyOutput: { value: 0.0 }
+        uApplyOutput: { value: 1.0 },
+        uExposure: { value: 1.0 }
       }
     });
   }
@@ -79,5 +80,9 @@ export class ImpastoMaterial extends THREE.ShaderMaterial {
 
   setApplyOutput(enabled: boolean) {
     this.uniforms.uApplyOutput.value = enabled ? 1.0 : 0.0;
+  }
+
+  setExposure(exposure: number) {
+    this.uniforms.uExposure.value = exposure;
   }
 }

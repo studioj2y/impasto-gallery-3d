@@ -3,22 +3,25 @@ import { ArtworkEntity } from './ArtworkEntity';
 import type { DoorConfig, GalleryConfig, GalleryMood, WallId } from '../types/gallery';
 
 function createPlasterWallTexture(): THREE.CanvasTexture {
+  const size = 256;
   const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 512;
+  c.width = size;
+  c.height = size;
   const ctx = c.getContext('2d')!;
-  ctx.fillStyle = '#e7e7e9';
-  ctx.fillRect(0, 0, 512, 512);
-
-  for (let i = 0; i < 18000; i++) {
-    const v = 222 + Math.floor(Math.random() * 14);
-    ctx.fillStyle = `rgb(${v},${v},${v + 2})`;
-    ctx.fillRect(Math.random() * 512, Math.random() * 512, 2, 2);
+  const img = ctx.createImageData(size, size);
+  const data = img.data;
+  for (let i = 0; i < data.length; i += 4) {
+    const v = 224 + ((Math.random() * 12) | 0);
+    data[i] = v;
+    data[i + 1] = v;
+    data[i + 2] = Math.min(255, v + 2);
+    data[i + 3] = 255;
   }
+  ctx.putImageData(img, 0, 0);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(4, 2);
+  tex.repeat.set(6, 3);
   return tex;
 }
 

@@ -1,8 +1,7 @@
 import type { ExtractWorkerRequest, ExtractWorkerResponse } from '../types/gallery';
 
-function fastBoxBlur(input: Float32Array, w: number, h: number, radius: number): Float32Array {
+function fastBoxBlur(input: Float32Array, w: number, h: number, radius: number, tmp: Float32Array): Float32Array {
   if (radius <= 0) return new Float32Array(input);
-  const tmp = new Float32Array(w * h);
   const out = new Float32Array(w * h);
   const denom = radius * 2 + 1;
 
@@ -60,11 +59,13 @@ self.onmessage = (e: MessageEvent<ExtractWorkerRequest>) => {
     sat[i] = maxC > 0.001 ? (maxC - minC) / maxC : 0;
   }
 
+  const scratch = new Float32Array(len);
+
   // Mild 1px pre-denoise suppresses 8x8 JPEG mosquito noise on flat pastel areas
-  const lumClean = fastBoxBlur(lum, w, h, 1);
-  const blurFine = fastBoxBlur(lumClean, w, h, 2);
-  const blurMid  = fastBoxBlur(lumClean, w, h, 10);
-  const blurWide = fastBoxBlur(lumClean, w, h, 28);
+  const lumClean = fastBoxBlur(lum, w, h, 1, scratch);
+  const blurFine = fastBoxBlur(lumClean, w, h, 2, scratch);
+  const blurMid  = fastBoxBlur(lumClean, w, h, 9, scratch);
+  const blurWide = fastBoxBlur(lumClean, w, h, 24, scratch);
 
   // 1. Hue-Preserving Soft-Shoulder De-lighted Albedo
   const albedo = new Uint8Array(len * 4);
@@ -126,13 +127,14 @@ self.onmessage = (e: MessageEvent<ExtractWorkerRequest>) => {
     heightNorm[i] = Math.max(0, Math.min(1, (heightRaw[i] - pLo) / pRange));
   }
 
-  const heightSmooth = fastBoxBlur(fastBoxBlur(heightNorm, w, h, 1), w, h, 1);
-  const heightBroad  = fastBoxBlur(heightSmooth, w, h, 8);
+  // Single gentle smooth preserves crisp palette-knife ridges instead of over-softening them
+  const heightSmooth = fastBoxBlur(heightNorm, w, h, 1, scratch);
+  const heightBroad  = fastBoxBlur(heightSmooth, w, h, 7, scratch);
 
   // 3. Scharr Normal + Packed RGBA DataMap
   const normal = new Uint8Array(len * 4);
   const data = new Uint8Array(len * 4);
-  const normalStrength = 4.1;
+  const normalStrength = 3.2;
 
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {

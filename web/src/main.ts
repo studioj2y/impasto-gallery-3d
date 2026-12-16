@@ -1,11 +1,7 @@
 import './styles/gallery.css';
 import * as THREE from 'three';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
-import { AssetLoader } from './core/AssetLoader';
+import { AssetLoader, type PreparedArtworkExtract } from './core/AssetLoader';
 import { buildGalleryRoom } from './gallery/RoomBuilder';
 import { GalleryController } from './gallery/GalleryController';
 import type { ArtworkEntity } from './gallery/ArtworkEntity';
@@ -34,43 +30,14 @@ async function boot() {
 
   const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.04, 45);
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  // Cap pixel ratio at 1.5 for smooth 60fps on 2x/Retina and integrated GPUs
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
   container.appendChild(renderer.domElement);
 
-  // HalfFloat + 4x MSAA Post-Processing (Restrained Clearcoat Bloom)
-  let composer: EffectComposer | null = null;
-  let bloomPass: UnrealBloomPass | null = null;
-  try {
-    const rt = new THREE.WebGLRenderTarget(
-      window.innerWidth * renderer.getPixelRatio(),
-      window.innerHeight * renderer.getPixelRatio(),
-      {
-        type: THREE.HalfFloatType,
-        samples: renderer.capabilities.isWebGL2 ? 4 : 0
-      }
-    );
-    composer = new EffectComposer(renderer, rt);
-    composer.addPass(new RenderPass(scene, camera));
-    bloomPass = new UnrealBloomPass(
-      new THREE.Vector2(window.innerWidth, window.innerHeight),
-      0.14, // Subtle bloom in White Cube
-      0.48,
-      0.92
-    );
-    composer.addPass(bloomPass);
-    composer.addPass(new OutputPass());
-  } catch (err) {
-    console.warn('Post-processing fallback:', err);
-    composer = null;
-  }
-
   const gallery = buildGalleryRoom(scene, config);
-  if (!composer) {
-    gallery.artworks.forEach(a => a.material.setApplyOutput(true));
-  }
   let currentMood: GalleryMood = config.defaultMood ?? 'whitecube';
   let currentRenderMode = 2;
 
@@ -80,11 +47,9 @@ async function boot() {
     document.querySelectorAll<HTMLButtonElement>('#mood-switch .seg-btn').forEach(b => {
       b.classList.toggle('active', b.dataset.mood === mood);
     });
-    if (bloomPass) {
-      bloomPass.strength = currentRenderMode === 0 ? 0.0 : (mood === 'whitecube' ? 0.14 : 0.24);
-      bloomPass.threshold = mood === 'whitecube' ? 0.94 : 0.86;
-    }
-    renderer.toneMappingExposure = mood === 'whitecube' ? 1.02 : 1.0;
+    const exposure = mood === 'whitecube' ? 1.02 : 1.0;
+    renderer.toneMappingExposure = exposure;
+    gallery.artworks.forEach(a => a.material.setExposure(exposure));
   };
   applyMoodAll(currentMood);
 
@@ -243,35 +208,76 @@ async function boot() {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
-    if (composer) composer.setSize(window.innerWidth, window.innerHeight);
   });
 
-  // Progressive Worker Extraction (one by one so gallery is interactive immediately)
+  // Two-stage loading:
+  // Stage 1: Load ALL artwork previews in parallel so every wall displays immediately on entry
+  // Stage 2: Extract packed impasto PBR maps sequentially in Worker (prioritizing North main wall)
   const loader = new AssetLoader(renderer);
+  const totalCount = gallery.artworks.length;
+  let previewCount = 0;
   let doneCount = 0;
   let failedCount = 0;
-  const totalCount = gallery.artworks.length;
+
+  const updateStatus = () => {
+    if (doneCount < totalCount) {
+      subEl.textContent =
+        previewCount < totalCount
+          ? `加载画作预览中 (${previewCount}/${totalCount})...`
+          : `全部 ${totalCount} 幅预览就绪 · 后台生成厚涂浮雕 (${doneCount}/${totalCount})`;
+    } else if (failedCount > 0) {
+      subEl.textContent = `已就绪 ${totalCount - failedCount}/${totalCount} 幅展品（${failedCount} 幅加载失败）`;
+    } else {
+      subEl.textContent = `共 ${totalCount} 幅厚涂展品就绪 · 点击任意画作近距离赏析`;
+    }
+  };
 
   (async () => {
     try {
-      for (const art of gallery.artworks) {
+      const extractQueue: Array<{ art: ArtworkEntity; prepared: PreparedArtworkExtract }> = [];
+
+      await Promise.all(
+        gallery.artworks.map(async (art) => {
+          try {
+            const preview = await loader.loadPreview(art.config);
+            art.material.setOriginalTexture(preview.origTex);
+            previewCount++;
+            if (preview.offlineMaps) {
+              art.material.setPackedMaps(preview.offlineMaps.albedo, preview.offlineMaps.normal, preview.offlineMaps.data);
+              doneCount++;
+            } else if (preview.prepared) {
+              extractQueue.push({ art, prepared: preview.prepared });
+            }
+          } catch (err) {
+            previewCount++;
+            doneCount++;
+            failedCount++;
+            console.error(`展品 ${art.config.id} 预览加载失败:`, err);
+          } finally {
+            updateStatus();
+          }
+        })
+      );
+
+      // Prioritize North wall (directly in front of spawn) for relief upgrade first
+      extractQueue.sort((a, b) => {
+        const score = (w: string) => (w === 'north' ? 0 : w === 'west' ? 1 : 2);
+        return score(a.art.config.wall) - score(b.art.config.wall);
+      });
+
+      const nextFrame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+
+      for (const item of extractQueue) {
         try {
-          const maps = await loader.loadArtworkTextures(art.config, (origTex) => {
-            art.material.setOriginalTexture(origTex);
-          });
-          art.material.setPackedMaps(maps.albedo, maps.normal, maps.data);
+          const maps = await loader.extractPrepared(item.prepared);
+          item.art.material.setPackedMaps(maps.albedo, maps.normal, maps.data);
         } catch (err) {
           failedCount++;
-          console.error(`展品 ${art.config.id} 贴图加载失败:`, err);
+          console.error(`展品 ${item.art.config.id} 厚涂贴图提取失败:`, err);
         } finally {
           doneCount++;
-          if (doneCount < totalCount) {
-            subEl.textContent = `厚涂贴图提取中 (${doneCount}/${totalCount}) · 展厅已可自由漫游`;
-          } else if (failedCount > 0) {
-            subEl.textContent = `已就绪 ${totalCount - failedCount}/${totalCount} 幅展品（${failedCount} 幅加载失败）`;
-          } else {
-            subEl.textContent = `共 ${totalCount} 幅厚涂展品就绪 · 点击任意画作近距离赏析`;
-          }
+          updateStatus();
+          await nextFrame();
         }
       }
     } finally {
@@ -286,9 +292,7 @@ async function boot() {
     const dt = Math.min(0.05, clock.getDelta());
     const elapsed = clock.getElapsedTime();
     controller.update(dt, elapsed);
-
-    if (composer) composer.render();
-    else renderer.render(scene, camera);
+    renderer.render(scene, camera);
   }
   animate();
 }
