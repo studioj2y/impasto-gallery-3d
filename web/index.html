@@ -22,7 +22,7 @@
       <div class="bar-actions">
         <div class="seg-group" id="mood-switch" title="切换展厅空间光影氛围">
           <button data-mood="whitecube" class="seg-btn active">白盒美术馆</button>
-          <button data-mood="night" class="seg-btn">微暗夜展</button>
+          <button data-mood="night" class="seg-btn">丝绒暗展</button>
         </div>
         <button id="btn-overview" class="icon-btn" title="回到展厅入口视角">入口视角</button>
       </div>
@@ -60,7 +60,7 @@
         <div class="seg-group grid-2" id="render-mode-switch">
           <button data-mode="0" class="seg-btn">1. 原始平面</button>
           <button data-mode="1" class="seg-btn">2. 基础 PBR</button>
-          <button data-mode="2" class="seg-btn active">3. 写实实验</button>
+          <button data-mode="2" class="seg-btn active">3. 写实厚涂</button>
           <button data-mode="3" class="seg-btn">4. 厚涂 v2</button>
         </div>
       </div>
@@ -70,12 +70,12 @@
         <div class="slider-row">
           <div class="slider-head">
             <span>展厅射灯交互</span>
-            <span id="val-light-mode" class="mono">鼠标跟随</span>
+            <span id="val-light-mode" class="mono">展厅定光</span>
           </div>
           <div class="seg-group full" id="inspect-light-switch">
-            <button data-lmode="mouse" class="seg-btn active">鼠标扫光</button>
+            <button data-lmode="fixed" class="seg-btn active">展厅定光</button>
+            <button data-lmode="mouse" class="seg-btn">鼠标扫光</button>
             <button data-lmode="auto" class="seg-btn">自动缓扫</button>
-            <button data-lmode="fixed" class="seg-btn">展厅定光</button>
           </div>
         </div>
       </div>
@@ -83,9 +83,9 @@
       <!-- Mode 2: Modular Realistic Lab Controls (Built on top of Basic PBR) -->
       <div class="section" id="lab-controls">
         <div class="section-head-row">
-          <div class="section-label">写实模块实验室（基础 PBR + 拆解叠加）</div>
+          <div class="section-label">写实厚涂参数（可微调）</div>
           <div class="mini-actions">
-            <button id="btn-lab-reset" class="mini-btn" title="恢复起始推荐参数">推荐值</button>
+            <button id="btn-lab-reset" class="mini-btn" title="恢复默认写实参数">默认值</button>
             <button id="btn-lab-copy" class="mini-btn accent" title="复制当前实验配方 JSON">复制配方</button>
           </div>
         </div>
@@ -93,33 +93,33 @@
         <label class="slider-row">
           <div class="slider-head">
             <span>法线立体度 (基础=0.65)</span>
-            <span id="val-lab-normal" class="mono">0.78</span>
+            <span id="val-lab-normal" class="mono">0.54</span>
           </div>
-          <input id="slider-lab-normal" type="range" min="0.3" max="1.2" step="0.02" value="0.78" />
+          <input id="slider-lab-normal" type="range" min="0.3" max="1.2" step="0.02" value="0.54" />
         </label>
 
         <div class="module-row">
           <div class="slider-head">
             <label class="toggle-label"><input id="chk-lab-pom" type="checkbox" checked /> 微视差厚度 (POM)</label>
-            <span id="val-lab-pom" class="mono">1.6mm</span>
+            <span id="val-lab-pom" class="mono">4.2mm</span>
           </div>
-          <input id="slider-lab-pom" type="range" min="0" max="6" step="0.2" value="1.6" />
+          <input id="slider-lab-pom" type="range" min="0" max="6" step="0.2" value="4.2" />
         </div>
 
         <div class="module-row">
           <div class="slider-head">
             <label class="toggle-label"><input id="chk-lab-satin" type="checkbox" checked /> 丙烯丝光表层</label>
-            <span id="val-lab-satin" class="mono">0.36</span>
+            <span id="val-lab-satin" class="mono">0.26</span>
           </div>
-          <input id="slider-lab-satin" type="range" min="0" max="1" step="0.02" value="0.36" />
+          <input id="slider-lab-satin" type="range" min="0" max="1" step="0.02" value="0.26" />
         </div>
 
         <div class="module-row">
           <div class="slider-head">
             <label class="toggle-label"><input id="chk-lab-fresnel" type="checkbox" checked /> 侧看天光掠射</label>
-            <span id="val-lab-fresnel" class="mono">0.25</span>
+            <span id="val-lab-fresnel" class="mono">0.14</span>
           </div>
-          <input id="slider-lab-fresnel" type="range" min="0" max="1" step="0.02" value="0.25" />
+          <input id="slider-lab-fresnel" type="range" min="0" max="1" step="0.02" value="0.14" />
         </div>
 
         <div class="module-row">

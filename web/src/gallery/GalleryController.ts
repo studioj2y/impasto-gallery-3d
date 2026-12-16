@@ -13,7 +13,7 @@ export interface ControllerCallbacks {
 export class GalleryController {
   public mode: 'explore' | 'inspect' = 'explore';
   public focusedArtwork: ArtworkEntity | null = null;
-  public inspectLightMode: InspectLightMode = 'mouse';
+  public inspectLightMode: InspectLightMode = 'fixed';
 
   private camera: THREE.PerspectiveCamera;
   private dom: HTMLElement;

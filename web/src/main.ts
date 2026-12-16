@@ -8,13 +8,13 @@ import type { ArtworkEntity } from './gallery/ArtworkEntity';
 import type { GalleryConfig, GalleryMood, InspectLightMode, LabMaterialParams } from './types/gallery';
 
 const RECOMMENDED_LAB_PARAMS: LabMaterialParams = {
-  normalAmp: 0.78,
+  normalAmp: 0.54,
   enablePom: true,
-  pomMm: 1.6,
+  pomMm: 4.2,
   enableSatin: true,
-  satinStrength: 0.36,
+  satinStrength: 0.26,
   enableFresnel: true,
-  fresnelStrength: 0.25,
+  fresnelStrength: 0.14,
   enableMicroShadow: false,
   microShadowStrength: 0.25,
   enableSss: false,
@@ -51,7 +51,7 @@ async function boot() {
   renderer.toneMappingExposure = 1.0;
   container.appendChild(renderer.domElement);
 
-  const gallery = buildGalleryRoom(scene, config);
+  const gallery = buildGalleryRoom(scene, renderer, config);
   let currentMood: GalleryMood = config.defaultMood ?? 'whitecube';
   let currentRenderMode = 2; // Default: Mode 2 (Modular Realistic Lab)
   let labParams: LabMaterialParams = { ...RECOMMENDED_LAB_PARAMS };
@@ -305,7 +305,7 @@ async function boot() {
   document.getElementById('btn-lab-reset')!.addEventListener('click', () => {
     labParams = { ...RECOMMENDED_LAB_PARAMS };
     updateLab();
-    showToast('已恢复起始实验推荐参数');
+    showToast('已恢复默认写实参数');
   });
 
   document.getElementById('btn-lab-copy')!.addEventListener('click', async () => {

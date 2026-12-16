@@ -46,11 +46,11 @@ export class ImpastoMaterial extends THREE.ShaderMaterial {
         uLightIntensity: { value: 1.35 },
         uApplyOutput: { value: 1.0 },
         uExposure: { value: 1.0 },
-        // Mode 2: Modular Realistic Lab parameters (built cleanly on top of Basic PBR)
-        uLabNormalAmp: { value: 0.78 },
-        uLabPomMeters: { value: 0.0016 },
-        uLabSatin: { value: 0.36 },
-        uLabFresnel: { value: 0.25 },
+        // Mode 2: Gallery-Faithful Realistic Impasto defaults
+        uLabNormalAmp: { value: 0.54 },
+        uLabPomMeters: { value: 0.0042 },
+        uLabSatin: { value: 0.26 },
+        uLabFresnel: { value: 0.14 },
         uLabShadow: { value: 0.0 },
         uLabSss: { value: 0.0 }
       }

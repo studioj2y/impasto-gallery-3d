@@ -99,10 +99,10 @@ float F_Schlick(float cosTheta, float F0) {
 vec3 evalGalleryEnv(vec3 R_world, float rough) {
   float y = R_world.y;
 
-  // Dark Night Gallery
-  vec3 darkFloor = vec3(0.03, 0.032, 0.045);
-  vec3 darkWall  = vec3(0.075, 0.08, 0.098);
-  vec3 darkCeil  = vec3(0.32, 0.30, 0.28);
+  // Velvet Charcoal / Black-Cardstock Night Gallery (rich matte depth, never dead black)
+  vec3 darkFloor = vec3(0.065, 0.068, 0.078);
+  vec3 darkWall  = vec3(0.145, 0.142, 0.158);
+  vec3 darkCeil  = vec3(0.38, 0.36, 0.33);
 
   // White Cube Gallery (Dark slate floor + Soft off-white walls + Overhead track)
   vec3 wcFloor = vec3(0.11, 0.115, 0.125);
