@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import vertexShader from '../shaders/impasto.vert.glsl?raw';
 import fragmentShader from '../shaders/impasto.frag.glsl?raw';
-import type { ImpastoMaterialParams } from '../types/gallery';
+import type { ImpastoMaterialParams, LabMaterialParams } from '../types/gallery';
 
 export function kelvinToColor(k: number): THREE.Color {
   const t = Math.max(0, Math.min(1, (k - 2700) / (5800 - 2700)));
@@ -45,7 +45,14 @@ export class ImpastoMaterial extends THREE.ShaderMaterial {
         uLightColor: { value: kelvinToColor(spotKelvin) },
         uLightIntensity: { value: 1.35 },
         uApplyOutput: { value: 1.0 },
-        uExposure: { value: 1.0 }
+        uExposure: { value: 1.0 },
+        // Mode 2: Modular Realistic Lab parameters (built cleanly on top of Basic PBR)
+        uLabNormalAmp: { value: 0.78 },
+        uLabPomMeters: { value: 0.0016 },
+        uLabSatin: { value: 0.36 },
+        uLabFresnel: { value: 0.25 },
+        uLabShadow: { value: 0.0 },
+        uLabSss: { value: 0.0 }
       }
     });
   }
@@ -84,5 +91,14 @@ export class ImpastoMaterial extends THREE.ShaderMaterial {
 
   setExposure(exposure: number) {
     this.uniforms.uExposure.value = exposure;
+  }
+
+  applyLabParams(lab: LabMaterialParams) {
+    this.uniforms.uLabNormalAmp.value = lab.normalAmp;
+    this.uniforms.uLabPomMeters.value = lab.enablePom ? lab.pomMm * 0.001 : 0.0;
+    this.uniforms.uLabSatin.value = lab.enableSatin ? lab.satinStrength : 0.0;
+    this.uniforms.uLabFresnel.value = lab.enableFresnel ? lab.fresnelStrength : 0.0;
+    this.uniforms.uLabShadow.value = lab.enableMicroShadow ? lab.microShadowStrength : 0.0;
+    this.uniforms.uLabSss.value = lab.enableSss ? lab.sssStrength : 0.0;
   }
 }

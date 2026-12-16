@@ -9,6 +9,20 @@ export interface ImpastoMaterialParams {
   clearcoat: number;
 }
 
+export interface LabMaterialParams {
+  normalAmp: number;
+  enablePom: boolean;
+  pomMm: number;
+  enableSatin: boolean;
+  satinStrength: number;
+  enableFresnel: boolean;
+  fresnelStrength: number;
+  enableMicroShadow: boolean;
+  microShadowStrength: number;
+  enableSss: boolean;
+  sssStrength: number;
+}
+
 export interface OfflineMapPaths {
   albedo: string;
   normal: string;

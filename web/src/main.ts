@@ -5,7 +5,21 @@ import { AssetLoader, type PreparedArtworkExtract } from './core/AssetLoader';
 import { buildGalleryRoom } from './gallery/RoomBuilder';
 import { GalleryController } from './gallery/GalleryController';
 import type { ArtworkEntity } from './gallery/ArtworkEntity';
-import type { GalleryConfig, GalleryMood, InspectLightMode } from './types/gallery';
+import type { GalleryConfig, GalleryMood, InspectLightMode, LabMaterialParams } from './types/gallery';
+
+const RECOMMENDED_LAB_PARAMS: LabMaterialParams = {
+  normalAmp: 0.78,
+  enablePom: true,
+  pomMm: 1.6,
+  enableSatin: true,
+  satinStrength: 0.36,
+  enableFresnel: true,
+  fresnelStrength: 0.25,
+  enableMicroShadow: false,
+  microShadowStrength: 0.25,
+  enableSss: false,
+  sssStrength: 0.20
+};
 
 function showToast(msg: string) {
   const el = document.getElementById('toast')!;
@@ -39,7 +53,13 @@ async function boot() {
 
   const gallery = buildGalleryRoom(scene, config);
   let currentMood: GalleryMood = config.defaultMood ?? 'whitecube';
-  let currentRenderMode = 2;
+  let currentRenderMode = 2; // Default: Mode 2 (Modular Realistic Lab)
+  let labParams: LabMaterialParams = { ...RECOMMENDED_LAB_PARAMS };
+
+  const applyLabAll = () => {
+    gallery.artworks.forEach(a => a.material.applyLabParams(labParams));
+  };
+  applyLabAll();
 
   const applyMoodAll = (mood: GalleryMood) => {
     currentMood = mood;
@@ -152,14 +172,151 @@ async function boot() {
   document.getElementById('btn-prev-art')!.addEventListener('click', () => stepArtwork(-1));
   document.getElementById('btn-next-art')!.addEventListener('click', () => stepArtwork(1));
 
-  // Render Mode Switch (0 / 1 / 2)
+  // Render Mode Switch (0 = Flat / 1 = Basic PBR / 2 = Realistic Lab / 3 = Impasto v2)
+  const labControlsEl = document.getElementById('lab-controls')!;
+  const v2ControlsEl = document.getElementById('v2-controls')!;
+
+  const syncControlPanelsForMode = (mode: number) => {
+    labControlsEl.classList.toggle('hidden', mode !== 2);
+    v2ControlsEl.classList.toggle('hidden', mode !== 3);
+  };
+  syncControlPanelsForMode(currentRenderMode);
+
   document.querySelectorAll<HTMLButtonElement>('#render-mode-switch .seg-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       currentRenderMode = parseInt(btn.dataset.mode!, 10);
       document.querySelectorAll('#render-mode-switch .seg-btn').forEach(b => b.classList.toggle('active', b === btn));
       gallery.artworks.forEach(a => a.material.setRenderMode(currentRenderMode));
+      syncControlPanelsForMode(currentRenderMode);
       applyMoodAll(currentMood);
     });
+  });
+
+  // Mode 2 Modular Realistic Lab Controls
+  const sliderLabNormal = document.getElementById('slider-lab-normal') as HTMLInputElement;
+  const valLabNormal = document.getElementById('val-lab-normal')!;
+
+  const chkLabPom = document.getElementById('chk-lab-pom') as HTMLInputElement;
+  const sliderLabPom = document.getElementById('slider-lab-pom') as HTMLInputElement;
+  const valLabPom = document.getElementById('val-lab-pom')!;
+
+  const chkLabSatin = document.getElementById('chk-lab-satin') as HTMLInputElement;
+  const sliderLabSatin = document.getElementById('slider-lab-satin') as HTMLInputElement;
+  const valLabSatin = document.getElementById('val-lab-satin')!;
+
+  const chkLabFresnel = document.getElementById('chk-lab-fresnel') as HTMLInputElement;
+  const sliderLabFresnel = document.getElementById('slider-lab-fresnel') as HTMLInputElement;
+  const valLabFresnel = document.getElementById('val-lab-fresnel')!;
+
+  const chkLabShadow = document.getElementById('chk-lab-shadow') as HTMLInputElement;
+  const sliderLabShadow = document.getElementById('slider-lab-shadow') as HTMLInputElement;
+  const valLabShadow = document.getElementById('val-lab-shadow')!;
+
+  const chkLabSss = document.getElementById('chk-lab-sss') as HTMLInputElement;
+  const sliderLabSss = document.getElementById('slider-lab-sss') as HTMLInputElement;
+  const valLabSss = document.getElementById('val-lab-sss')!;
+
+  const syncLabUI = () => {
+    sliderLabNormal.value = String(labParams.normalAmp);
+    valLabNormal.textContent = labParams.normalAmp.toFixed(2);
+
+    chkLabPom.checked = labParams.enablePom;
+    sliderLabPom.value = String(labParams.pomMm);
+    valLabPom.textContent = labParams.enablePom ? `${labParams.pomMm.toFixed(1)}mm` : `关 (${labParams.pomMm.toFixed(1)}mm)`;
+    chkLabPom.closest('.module-row')?.classList.toggle('disabled', !labParams.enablePom);
+
+    chkLabSatin.checked = labParams.enableSatin;
+    sliderLabSatin.value = String(labParams.satinStrength);
+    valLabSatin.textContent = labParams.enableSatin ? labParams.satinStrength.toFixed(2) : `关 (${labParams.satinStrength.toFixed(2)})`;
+    chkLabSatin.closest('.module-row')?.classList.toggle('disabled', !labParams.enableSatin);
+
+    chkLabFresnel.checked = labParams.enableFresnel;
+    sliderLabFresnel.value = String(labParams.fresnelStrength);
+    valLabFresnel.textContent = labParams.enableFresnel ? labParams.fresnelStrength.toFixed(2) : `关 (${labParams.fresnelStrength.toFixed(2)})`;
+    chkLabFresnel.closest('.module-row')?.classList.toggle('disabled', !labParams.enableFresnel);
+
+    chkLabShadow.checked = labParams.enableMicroShadow;
+    sliderLabShadow.value = String(labParams.microShadowStrength);
+    valLabShadow.textContent = labParams.enableMicroShadow ? labParams.microShadowStrength.toFixed(2) : `关 (${labParams.microShadowStrength.toFixed(2)})`;
+    chkLabShadow.closest('.module-row')?.classList.toggle('disabled', !labParams.enableMicroShadow);
+
+    chkLabSss.checked = labParams.enableSss;
+    sliderLabSss.value = String(labParams.sssStrength);
+    valLabSss.textContent = labParams.enableSss ? labParams.sssStrength.toFixed(2) : `关 (${labParams.sssStrength.toFixed(2)})`;
+    chkLabSss.closest('.module-row')?.classList.toggle('disabled', !labParams.enableSss);
+  };
+  syncLabUI();
+
+  const updateLab = () => {
+    syncLabUI();
+    applyLabAll();
+  };
+
+  sliderLabNormal.addEventListener('input', () => {
+    labParams.normalAmp = parseFloat(sliderLabNormal.value);
+    updateLab();
+  });
+  chkLabPom.addEventListener('change', () => {
+    labParams.enablePom = chkLabPom.checked;
+    updateLab();
+  });
+  sliderLabPom.addEventListener('input', () => {
+    labParams.pomMm = parseFloat(sliderLabPom.value);
+    if (!labParams.enablePom) labParams.enablePom = true;
+    updateLab();
+  });
+  chkLabSatin.addEventListener('change', () => {
+    labParams.enableSatin = chkLabSatin.checked;
+    updateLab();
+  });
+  sliderLabSatin.addEventListener('input', () => {
+    labParams.satinStrength = parseFloat(sliderLabSatin.value);
+    if (!labParams.enableSatin) labParams.enableSatin = true;
+    updateLab();
+  });
+  chkLabFresnel.addEventListener('change', () => {
+    labParams.enableFresnel = chkLabFresnel.checked;
+    updateLab();
+  });
+  sliderLabFresnel.addEventListener('input', () => {
+    labParams.fresnelStrength = parseFloat(sliderLabFresnel.value);
+    if (!labParams.enableFresnel) labParams.enableFresnel = true;
+    updateLab();
+  });
+  chkLabShadow.addEventListener('change', () => {
+    labParams.enableMicroShadow = chkLabShadow.checked;
+    updateLab();
+  });
+  sliderLabShadow.addEventListener('input', () => {
+    labParams.microShadowStrength = parseFloat(sliderLabShadow.value);
+    if (!labParams.enableMicroShadow) labParams.enableMicroShadow = true;
+    updateLab();
+  });
+  chkLabSss.addEventListener('change', () => {
+    labParams.enableSss = chkLabSss.checked;
+    updateLab();
+  });
+  sliderLabSss.addEventListener('input', () => {
+    labParams.sssStrength = parseFloat(sliderLabSss.value);
+    if (!labParams.enableSss) labParams.enableSss = true;
+    updateLab();
+  });
+
+  document.getElementById('btn-lab-reset')!.addEventListener('click', () => {
+    labParams = { ...RECOMMENDED_LAB_PARAMS };
+    updateLab();
+    showToast('已恢复起始实验推荐参数');
+  });
+
+  document.getElementById('btn-lab-copy')!.addEventListener('click', async () => {
+    const json = JSON.stringify(labParams, null, 2);
+    try {
+      await navigator.clipboard.writeText(json);
+      showToast('当前实验配方 JSON 已复制到剪贴板');
+    } catch {
+      console.info('Lab Recipe JSON:\n', json);
+      showToast('已将实验配方输出到浏览器控制台');
+    }
   });
 
   // Inspect Spotlight Mode

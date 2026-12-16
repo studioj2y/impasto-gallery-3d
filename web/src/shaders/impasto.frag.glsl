@@ -5,13 +5,21 @@ uniform sampler2D uDataMap; // R: Height, G: Roughness, B: CavityAO, A: Clearcoa
 
 uniform vec2 uCanvasSize;   // Physical size in meters (W, H)
 uniform float uMapsReady;   // 0 while worker extracting, 1 when packed maps ready
-uniform float uMode;        // 0 = Flat, 1 = Basic PBR, 2 = Advanced Impasto PBR v2
+uniform float uMode;        // 0 = Flat, 1 = Basic PBR, 2 = Realistic Lab, 3 = Impasto PBR v2
 uniform float uPomMeters;
 uniform float uShadowStrength;
 uniform float uSssStrength;
 uniform float uClearcoat;
 uniform float uAmbient;
 uniform float uGalleryBright; // 1.0 = White Cube Gallery, 0.0 = Dark Night Gallery
+
+// Mode 2 Modular Realistic Lab uniforms
+uniform float uLabNormalAmp;
+uniform float uLabPomMeters;
+uniform float uLabSatin;
+uniform float uLabFresnel;
+uniform float uLabShadow;
+uniform float uLabSss;
 
 uniform vec3 uLightPos;
 uniform vec3 uSpotDir;
@@ -160,8 +168,8 @@ vec2 parallaxOcclusionMapping(vec2 uv, vec3 V_ts, float pomMeters, float mipLod,
   return clamp(mix(prevUv, currUv, 0.5 * (a + b)), 0.0005, 0.9995);
 }
 
-float computeSelfShadow(vec2 uv, float startH, vec3 L_ts, float pomMeters, float mipLod, float lodWeight) {
-  if (L_ts.z <= 0.04 || pomMeters <= 0.0001 || uShadowStrength <= 0.001 || lodWeight <= 0.01) return 1.0;
+float computeSelfShadow(vec2 uv, float startH, vec3 L_ts, float pomMeters, float mipLod, float lodWeight, float shadowStrength) {
+  if (L_ts.z <= 0.04 || pomMeters <= 0.0001 || shadowStrength <= 0.001 || lodWeight <= 0.01) return 1.0;
 
   float remainH = max(0.0, 1.0 - startH);
   if (remainH < 0.04) return 1.0;
@@ -186,7 +194,7 @@ float computeSelfShadow(vec2 uv, float startH, vec3 L_ts, float pomMeters, float
     }
   }
 
-  return clamp(1.0 - clamp(occlusion, 0.0, 1.0) * uShadowStrength * lodWeight, 0.42, 1.0);
+  return clamp(1.0 - clamp(occlusion, 0.0, 1.0) * shadowStrength * lodWeight, 0.42, 1.0);
 }
 
 void main() {
@@ -225,8 +233,13 @@ void main() {
   float spotFalloff = smoothstep(0.24, 0.82, spotCos);
   float atten = (uLightIntensity / (1.0 + 0.20 * dist * dist)) * mix(0.35, 1.0, spotFalloff);
 
+  bool isLabMode = (uMode > 1.5 && uMode < 2.5);
+  bool isV2Mode  = (uMode >= 2.5);
+
   vec2 uv = vUv;
-  if (uMode > 1.5) {
+  if (isLabMode && uLabPomMeters > 0.0001) {
+    uv = parallaxOcclusionMapping(vUv, V_ts, uLabPomMeters, mipLod, lodWeight);
+  } else if (isV2Mode) {
     uv = parallaxOcclusionMapping(vUv, V_ts, uPomMeters, mipLod, lodWeight);
   }
 
@@ -238,7 +251,9 @@ void main() {
 
   vec3 albedo = textureGrad(uAlbedoMap, uv, uvDx, uvDy).rgb;
 
-  float normalAmp = (uMode > 1.5) ? mix(0.80, 1.42, clamp(uPomMeters / 0.008, 0.0, 1.0)) : 0.65;
+  float normalAmp = isV2Mode
+    ? mix(0.80, 1.42, clamp(uPomMeters / 0.008, 0.0, 1.0))
+    : (isLabMode ? uLabNormalAmp : 0.65);
   vec3 nSample = textureGrad(uNormalMap, uv, uvDx, uvDy).rgb * 2.0 - 1.0;
   vec3 N_ts = normalize(vec3(nSample.x * normalAmp, nSample.y * normalAmp, max(0.28, nSample.z)));
 
@@ -255,6 +270,7 @@ void main() {
   float NdotH = max(dot(N_ts, H_ts), 0.0);
   float VdotH = max(dot(V_ts, H_ts), 0.0);
 
+  // Mode 1: Basic PBR baseline
   if (uMode < 1.5) {
     float a2 = aaRough * aaRough;
     float F = F_Schlick(VdotH, 0.04);
@@ -266,7 +282,67 @@ void main() {
     return;
   }
 
-  float selfShadow = computeSelfShadow(uv, heightVal, L_ts, uPomMeters, mipLod, lodWeight);
+  // Mode 2: Modular Realistic Lab (exact Basic PBR foundation + independently toggleable physical layers)
+  if (isLabMode) {
+    float a2 = aaRough * aaRough;
+    float F = F_Schlick(VdotH, 0.04);
+    float spec = D_GGX(NdotH, a2) * V_SmithGGX(NdotV, NdotL, a2) * F * NdotL;
+    vec3 diff = (albedo / PI) * (1.0 - F) * NdotL;
+    vec3 amb = albedo * (0.18 + uAmbient * 0.50);
+
+    // Optional A: Ultra-light pastel micro-shadow & cavity depth (won't double-darken source photo)
+    vec3 shadowTint = vec3(1.0);
+    float aoFactor = 1.0;
+    if (uLabShadow > 0.001) {
+      float shPom = max(uLabPomMeters, 0.0022);
+      float sh = computeSelfShadow(uv, heightVal, L_ts, shPom, mipLod, lodWeight, uLabShadow);
+      float softSh = mix(0.80, 1.0, sh);
+      vec3 pastelBounce = albedo * 0.65 + vec3(0.18);
+      shadowTint = mix(pastelBounce, vec3(1.0), softSh);
+      aoFactor = mix(1.0 - 0.12 * uLabShadow, 1.0, smoothstep(0.12, 0.78, cavityAO));
+    }
+
+    // Optional B: Satin acrylic sheen (roughness 0.34-0.48 instead of glossy wet-paint 0.10)
+    float satinSpec = 0.0;
+    if (uLabSatin > 0.001) {
+      vec3 nSatinSample = textureLod(uNormalMap, uv, max(mipLod, 0.9)).rgb * 2.0 - 1.0;
+      vec3 N_satin = normalize(vec3(nSatinSample.x * normalAmp * 0.70, nSatinSample.y * normalAmp * 0.70, max(0.35, nSatinSample.z)));
+      float NsDotL = max(dot(N_satin, L_ts), 0.0);
+      float NsDotV = max(dot(N_satin, V_ts), 0.001);
+      float NsDotH = max(dot(N_satin, H_ts), 0.0);
+      float satinRough = mix(0.48, 0.34, coatMask);
+      float aaSatinRough = sqrt(clamp(satinRough * satinRough + kernelRough2 * 0.4, 0.06, 1.0));
+      float a2Satin = aaSatinRough * aaSatinRough;
+      float F_satin = F_Schlick(VdotH, 0.04);
+      satinSpec = D_GGX(NsDotH, a2Satin) * V_SmithGGX(NsDotV, NsDotL, a2Satin) * F_satin * NsDotL * uLabSatin * coatMask;
+    }
+
+    // Optional C: Grazing-only gallery wall reflection (~0 head-on, subtle airiness at 45-60 deg)
+    vec3 grazingEnv = vec3(0.0);
+    if (uLabFresnel > 0.001) {
+      vec3 N_world = normalize(TBN * N_ts);
+      vec3 R_world = reflect(-V_world, N_world);
+      float grazing = pow(clamp(1.0 - NdotV, 0.0, 1.0), 3.6);
+      vec3 envCol = evalGalleryEnv(R_world, 0.42);
+      grazingEnv = envCol * grazing * uLabFresnel * (0.28 + 0.32 * coatMask) * aoFactor;
+    }
+
+    // Optional D: Restrained warm ridge SSS
+    vec3 sssTerm = vec3(0.0);
+    if (uLabSss > 0.001) {
+      float lumLinear = dot(albedo, vec3(0.2126, 0.7152, 0.0722));
+      float ridgeMask = smoothstep(0.45, 0.90, heightVal) * smoothstep(0.25, 0.88, lumLinear);
+      sssTerm = mix(albedo, vec3(1.0, 0.96, 0.92), 0.25) * ridgeMask * uLabSss * 0.14 * NdotL;
+    }
+
+    vec3 col = amb * aoFactor
+             + grazingEnv
+             + ((diff * 2.6 + sssTerm) * shadowTint + vec3(spec * 0.85 + satinSpec * 0.75) * mix(0.75, 1.0, shadowTint.r)) * uLightColor * atten;
+    fragColor = finalizeOutput(col);
+    return;
+  }
+
+  float selfShadow = computeSelfShadow(uv, heightVal, L_ts, uPomMeters, mipLod, lodWeight, uShadowStrength);
 
   // Clean Pastel Multi-Bounce Self-Shadow (luminous colored crevices, never muddy grey)
   vec3 bounceTint = albedo * (0.40 + 0.42 * albedo) + vec3(0.03, 0.025, 0.04);

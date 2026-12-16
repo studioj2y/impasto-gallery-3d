@@ -118,7 +118,7 @@ export class AssetLoader {
         height: h,
         pixels: imgData.data,
         highFreqWeight: 0.86,
-        delightStrength: 0.22,
+        delightStrength: 0.14,
         canvasGrain: 0.14
       };
       try {

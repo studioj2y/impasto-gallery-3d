@@ -57,19 +57,19 @@
 
       <div class="section">
         <div class="section-label">渲染对比模式</div>
-        <div class="seg-group full" id="render-mode-switch">
+        <div class="seg-group grid-2" id="render-mode-switch">
           <button data-mode="0" class="seg-btn">1. 原始平面</button>
           <button data-mode="1" class="seg-btn">2. 基础 PBR</button>
-          <button data-mode="2" class="seg-btn active">3. 厚涂 PBR v2</button>
+          <button data-mode="2" class="seg-btn active">3. 写实实验</button>
+          <button data-mode="3" class="seg-btn">4. 厚涂 v2</button>
         </div>
       </div>
 
       <div class="section">
-        <div class="section-label">赏析光学微调</div>
-
-        <label class="slider-row">
+        <div class="section-label">掠射控灯模式</div>
+        <div class="slider-row">
           <div class="slider-head">
-            <span>掠射控灯模式</span>
+            <span>展厅射灯交互</span>
             <span id="val-light-mode" class="mono">鼠标跟随</span>
           </div>
           <div class="seg-group full" id="inspect-light-switch">
@@ -77,7 +77,71 @@
             <button data-lmode="auto" class="seg-btn">自动缓扫</button>
             <button data-lmode="fixed" class="seg-btn">展厅定光</button>
           </div>
+        </div>
+      </div>
+
+      <!-- Mode 2: Modular Realistic Lab Controls (Built on top of Basic PBR) -->
+      <div class="section" id="lab-controls">
+        <div class="section-head-row">
+          <div class="section-label">写实模块实验室（基础 PBR + 拆解叠加）</div>
+          <div class="mini-actions">
+            <button id="btn-lab-reset" class="mini-btn" title="恢复起始推荐参数">推荐值</button>
+            <button id="btn-lab-copy" class="mini-btn accent" title="复制当前实验配方 JSON">复制配方</button>
+          </div>
+        </div>
+
+        <label class="slider-row">
+          <div class="slider-head">
+            <span>法线立体度 (基础=0.65)</span>
+            <span id="val-lab-normal" class="mono">0.78</span>
+          </div>
+          <input id="slider-lab-normal" type="range" min="0.3" max="1.2" step="0.02" value="0.78" />
         </label>
+
+        <div class="module-row">
+          <div class="slider-head">
+            <label class="toggle-label"><input id="chk-lab-pom" type="checkbox" checked /> 微视差厚度 (POM)</label>
+            <span id="val-lab-pom" class="mono">1.6mm</span>
+          </div>
+          <input id="slider-lab-pom" type="range" min="0" max="6" step="0.2" value="1.6" />
+        </div>
+
+        <div class="module-row">
+          <div class="slider-head">
+            <label class="toggle-label"><input id="chk-lab-satin" type="checkbox" checked /> 丙烯丝光表层</label>
+            <span id="val-lab-satin" class="mono">0.36</span>
+          </div>
+          <input id="slider-lab-satin" type="range" min="0" max="1" step="0.02" value="0.36" />
+        </div>
+
+        <div class="module-row">
+          <div class="slider-head">
+            <label class="toggle-label"><input id="chk-lab-fresnel" type="checkbox" checked /> 侧看天光掠射</label>
+            <span id="val-lab-fresnel" class="mono">0.25</span>
+          </div>
+          <input id="slider-lab-fresnel" type="range" min="0" max="1" step="0.02" value="0.25" />
+        </div>
+
+        <div class="module-row">
+          <div class="slider-head">
+            <label class="toggle-label"><input id="chk-lab-shadow" type="checkbox" /> 轻度微自阴影 & 缝隙</label>
+            <span id="val-lab-shadow" class="mono">关 (0.25)</span>
+          </div>
+          <input id="slider-lab-shadow" type="range" min="0" max="1" step="0.02" value="0.25" />
+        </div>
+
+        <div class="module-row">
+          <div class="slider-head">
+            <label class="toggle-label"><input id="chk-lab-sss" type="checkbox" /> 暖色柔光 (SSS)</label>
+            <span id="val-lab-sss" class="mono">关 (0.20)</span>
+          </div>
+          <input id="slider-lab-sss" type="range" min="0" max="1" step="0.02" value="0.20" />
+        </div>
+      </div>
+
+      <!-- Mode 3: Original Impasto PBR v2 Controls -->
+      <div class="section hidden" id="v2-controls">
+        <div class="section-label">厚涂 v2 光学微调</div>
 
         <label class="slider-row">
           <div class="slider-head">
