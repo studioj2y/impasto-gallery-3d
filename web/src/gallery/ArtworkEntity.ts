@@ -226,6 +226,7 @@ export class ArtworkEntity {
   private spotWashMat: THREE.MeshBasicMaterial;
   private stretcherMat: THREE.MeshStandardMaterial;
   private plaqueEdgeMat: THREE.MeshStandardMaterial;
+  private plaqueTex: THREE.CanvasTexture;
 
   constructor(config: ArtworkConfig, maxAniso = 4) {
     this.config = config;
@@ -306,8 +307,9 @@ export class ArtworkEntity {
       roughness: 0.86,
       metalness: 0.0
     });
+    this.plaqueTex = createPlaqueTexture(config.title, config.subtitle, [W, H], maxAniso);
     const plaqueFrontMat = new THREE.MeshStandardMaterial({
-      map: createPlaqueTexture(config.title, config.subtitle, [W, H], maxAniso),
+      map: this.plaqueTex,
       roughness: 0.76,
       metalness: 0.0,
       envMapIntensity: 0.20
@@ -387,5 +389,22 @@ export class ArtworkEntity {
     const distH = (W * 0.5) / Math.tan(hFov / 2);
     // Keep artwork comfortably framed with breathing room above minimal bottom caption bar
     return Math.max(0.72, Math.max(distV, distH) * 1.44);
+  }
+
+  dispose() {
+    // Release per-artwork GPU resources while preserving cross-artwork shared singletons
+    this.material.dispose();
+    this.plaqueTex.dispose();
+    this.group.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) {
+        obj.geometry.dispose();
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const m of mats) {
+          if (m && m !== this.material) {
+            m.dispose();
+          }
+        }
+      }
+    });
   }
 }

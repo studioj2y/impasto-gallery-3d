@@ -3,7 +3,9 @@ export class GalleryAudioManager {
   private targetVolume = 0.42;
   private fadeRaf: number | null = null;
   private playing = false;
+  private pausedByVisibility = false;
   private onStateChange?: (playing: boolean) => void;
+  private handleVisibilityChange: () => void;
 
   constructor(src: string, onStateChange?: (playing: boolean) => void) {
     this.audio = new Audio(src);
@@ -13,11 +15,37 @@ export class GalleryAudioManager {
     this.onStateChange = onStateChange;
 
     this.audio.addEventListener('pause', () => {
-      if (this.playing && this.audio.volume <= 0.005) {
+      if (this.playing && !this.pausedByVisibility && this.audio.volume <= 0.005) {
         this.playing = false;
         this.onStateChange?.(false);
       }
     });
+
+    // Auto-pause when tab is backgrounded and smoothly resume when user returns
+    this.handleVisibilityChange = () => {
+      if (document.hidden) {
+        if (this.playing) {
+          this.pausedByVisibility = true;
+          if (this.fadeRaf !== null) {
+            cancelAnimationFrame(this.fadeRaf);
+            this.fadeRaf = null;
+          }
+          this.audio.volume = 0;
+          this.audio.pause();
+        }
+      } else if (this.pausedByVisibility) {
+        this.pausedByVisibility = false;
+        if (this.playing) {
+          this.audio.play()
+            .then(() => this.fadeTo(this.targetVolume, 900))
+            .catch(() => {
+              this.playing = false;
+              this.onStateChange?.(false);
+            });
+        }
+      }
+    };
+    document.addEventListener('visibilitychange', this.handleVisibilityChange);
   }
 
   get isPlaying(): boolean {
@@ -48,12 +76,25 @@ export class GalleryAudioManager {
   }
 
   pause() {
+    this.pausedByVisibility = false;
     if (!this.playing) return;
     this.playing = false;
     this.onStateChange?.(false);
     this.fadeTo(0, 550, () => {
       if (!this.playing) this.audio.pause();
     });
+  }
+
+  dispose() {
+    document.removeEventListener('visibilitychange', this.handleVisibilityChange);
+    if (this.fadeRaf !== null) {
+      cancelAnimationFrame(this.fadeRaf);
+      this.fadeRaf = null;
+    }
+    this.playing = false;
+    this.pausedByVisibility = false;
+    this.audio.pause();
+    this.audio.src = '';
   }
 
   private fadeTo(target: number, durationMs: number, onDone?: () => void) {

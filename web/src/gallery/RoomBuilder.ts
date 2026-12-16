@@ -362,6 +362,7 @@ export interface BuiltGallery {
   interactiveMeshes: THREE.Object3D[];
   obstacles: ObstacleBox[];
   applyMood: (mood: GalleryMood) => void;
+  dispose: () => void;
 }
 
 export function buildGalleryRoom(
@@ -375,10 +376,12 @@ export function buildGalleryRoom(
   scene.add(roomGroup);
 
   // Subtle prefiltered architectural Room IBL (baked once at boot, zero runtime overhead)
+  let envTex: THREE.Texture | null = null;
   try {
     const pmrem = new THREE.PMREMGenerator(renderer);
     const roomEnv = new RoomEnvironment();
-    scene.environment = pmrem.fromScene(roomEnv, 0.04).texture;
+    envTex = pmrem.fromScene(roomEnv, 0.04).texture;
+    scene.environment = envTex;
     roomEnv.dispose();
     pmrem.dispose();
   } catch (err) {
@@ -642,8 +645,9 @@ export function buildGalleryRoom(
   }
 
   // Soft rectangular contact shadow on basalt floor
+  const benchShadowTex = createBenchShadowTex();
   const benchShadowMat = new THREE.MeshBasicMaterial({
-    map: createBenchShadowTex(),
+    map: benchShadowTex,
     transparent: true,
     depthWrite: false,
     opacity: 0.62
@@ -724,5 +728,42 @@ export function buildGalleryRoom(
     artworks.forEach(a => a.setMoodStyle(isWC));
   };
 
-  return { roomGroup, floorMesh, artworks, interactiveMeshes, obstacles, applyMood };
+  const dispose = () => {
+    artworks.forEach(a => a.dispose());
+    const artworkGroups = new Set<THREE.Object3D>(artworks.map(a => a.group));
+    const disposedMats = new Set<THREE.Material>();
+    roomGroup.traverse((obj) => {
+      if (artworkGroups.has(obj)) return;
+      if (obj instanceof THREE.Mesh) {
+        obj.geometry.dispose();
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const m of mats) {
+          if (m && !disposedMats.has(m)) {
+            disposedMats.add(m);
+            m.dispose();
+          }
+        }
+      }
+    });
+    wallMaps.map.dispose();
+    wallMaps.bumpMap.dispose();
+    wallMaps.roughnessMap.dispose();
+    floorMaps.map.dispose();
+    floorMaps.roughnessMap.dispose();
+    floorMaps.bumpMap.dispose();
+    walnutMaps.map.dispose();
+    walnutMaps.bumpMap.dispose();
+    walnutMaps.roughnessMap.dispose();
+    benchShadowTex.dispose();
+    if (envTex) {
+      if (scene.environment === envTex) scene.environment = null;
+      envTex.dispose();
+      envTex = null;
+    }
+    scene.remove(roomGroup);
+    scene.remove(hemiLight);
+    wallWashLights.forEach(l => scene.remove(l));
+  };
+
+  return { roomGroup, floorMesh, artworks, interactiveMeshes, obstacles, applyMood, dispose };
 }

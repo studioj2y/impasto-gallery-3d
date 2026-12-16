@@ -66,7 +66,9 @@ async function boot() {
     currentMood = mood;
     gallery.applyMood(mood);
     document.querySelectorAll<HTMLButtonElement>('#mood-switch .seg-btn').forEach(b => {
-      b.classList.toggle('active', b.dataset.mood === mood);
+      const isActive = b.dataset.mood === mood;
+      b.classList.toggle('active', isActive);
+      b.setAttribute('aria-pressed', String(isActive));
     });
     const exposure = mood === 'whitecube' ? 1.02 : 1.0;
     renderer.toneMappingExposure = exposure;
@@ -98,36 +100,79 @@ async function boot() {
   const btnToggleNote = document.getElementById('btn-toggle-note')!;
   const btnCloseNote = document.getElementById('btn-close-note')!;
 
-  const setTuningOpen = (open: boolean) => {
+  const setTuningOpen = (open: boolean, returnFocus = false) => {
+    const wasOpen = !tuningDrawer.classList.contains('hidden');
     tuningDrawer.classList.toggle('hidden', !open);
     btnToggleTuning.classList.toggle('active', open);
+    btnToggleTuning.setAttribute('aria-expanded', String(open));
+    if (!open && wasOpen && returnFocus) btnToggleTuning.focus();
   };
   btnToggleTuning.addEventListener('click', () => {
-    setTuningOpen(tuningDrawer.classList.contains('hidden'));
+    const nextOpen = tuningDrawer.classList.contains('hidden');
+    if (nextOpen) {
+      setCatalogOpen(false);
+      setNoteOpen(false);
+    }
+    setTuningOpen(nextOpen);
   });
-  btnCloseTuning.addEventListener('click', () => setTuningOpen(false));
+  btnCloseTuning.addEventListener('click', () => setTuningOpen(false, true));
 
-  const setCatalogOpen = (open: boolean) => {
+  const setCatalogOpen = (open: boolean, returnFocus = false) => {
+    const wasOpen = !catalogDrawer.classList.contains('hidden');
     catalogDrawer.classList.toggle('hidden', !open);
     btnCatalog.classList.toggle('active', open);
+    btnCatalog.setAttribute('aria-expanded', String(open));
+    if (!open && wasOpen && returnFocus) btnCatalog.focus();
   };
   btnCatalog.addEventListener('click', () => {
-    setCatalogOpen(catalogDrawer.classList.contains('hidden'));
+    const nextOpen = catalogDrawer.classList.contains('hidden');
+    if (nextOpen) {
+      setTuningOpen(false);
+      setNoteOpen(false);
+    }
+    setCatalogOpen(nextOpen);
   });
-  btnCloseCatalog.addEventListener('click', () => setCatalogOpen(false));
+  btnCloseCatalog.addEventListener('click', () => setCatalogOpen(false, true));
 
-  const setNoteOpen = (open: boolean) => {
+  const setNoteOpen = (open: boolean, returnFocus = false) => {
+    const wasOpen = !noteCard.classList.contains('hidden');
     noteCard.classList.toggle('hidden', !open);
     btnToggleNote.classList.toggle('active', open);
+    btnToggleNote.setAttribute('aria-expanded', String(open));
+    if (!open && wasOpen && returnFocus) btnToggleNote.focus();
   };
   btnToggleNote.addEventListener('click', () => {
-    setNoteOpen(noteCard.classList.contains('hidden'));
+    const nextOpen = noteCard.classList.contains('hidden');
+    if (nextOpen) {
+      setTuningOpen(false);
+      setCatalogOpen(false);
+    }
+    setNoteOpen(nextOpen);
   });
-  btnCloseNote.addEventListener('click', () => setNoteOpen(false));
+  btnCloseNote.addEventListener('click', () => setNoteOpen(false, true));
+
+  // Dismiss any open overlay (used by light-dismiss on canvas click & prioritized ESC)
+  const dismissOpenOverlays = (returnFocus = false): boolean => {
+    let dismissed = false;
+    if (!tuningDrawer.classList.contains('hidden')) {
+      setTuningOpen(false, returnFocus);
+      dismissed = true;
+    }
+    if (!catalogDrawer.classList.contains('hidden')) {
+      setCatalogOpen(false, returnFocus);
+      dismissed = true;
+    }
+    if (!noteCard.classList.contains('hidden')) {
+      setNoteOpen(false, returnFocus);
+      dismissed = true;
+    }
+    return dismissed;
+  };
 
   // Ambient Gallery BGM (Quiet Canvas)
   const audioManager = new GalleryAudioManager('./audio/quiet-canvas.mp3', (playing) => {
     btnBgm.classList.toggle('active', playing);
+    btnBgm.setAttribute('aria-pressed', String(playing));
     const lbl = btnBgm.querySelector('.bgm-label');
     if (lbl) lbl.textContent = playing ? '静听中' : '音乐';
   });
@@ -223,12 +268,14 @@ async function boot() {
       },
       onTourChange: (active, stepIndex, total) => {
         btnTour.classList.toggle('active', active);
+        btnTour.setAttribute('aria-pressed', String(active));
         btnTour.textContent = active ? '停止巡展' : '自动巡展';
         tourBadge.classList.toggle('hidden', !active);
         if (active) {
           tourBadge.textContent = `巡展 ${stepIndex + 1}/${total}`;
         }
-      }
+      },
+      onDismissOverlays: () => dismissOpenOverlays(true)
     }
   );
 
@@ -317,7 +364,11 @@ async function boot() {
   document.querySelectorAll<HTMLButtonElement>('#render-mode-switch .seg-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       currentRenderMode = parseInt(btn.dataset.mode!, 10);
-      document.querySelectorAll('#render-mode-switch .seg-btn').forEach(b => b.classList.toggle('active', b === btn));
+      document.querySelectorAll<HTMLButtonElement>('#render-mode-switch .seg-btn').forEach(b => {
+        const isActive = b === btn;
+        b.classList.toggle('active', isActive);
+        b.setAttribute('aria-pressed', String(isActive));
+      });
       gallery.artworks.forEach(a => a.material.setRenderMode(currentRenderMode));
       syncControlPanelsForMode(currentRenderMode);
       applyMoodAll(currentMood);
@@ -350,31 +401,43 @@ async function boot() {
 
   const syncLabUI = () => {
     sliderLabNormal.value = String(labParams.normalAmp);
-    valLabNormal.textContent = labParams.normalAmp.toFixed(2);
+    const normalTxt = labParams.normalAmp.toFixed(2);
+    valLabNormal.textContent = normalTxt;
+    sliderLabNormal.setAttribute('aria-valuetext', normalTxt);
 
     chkLabPom.checked = labParams.enablePom;
     sliderLabPom.value = String(labParams.pomMm);
-    valLabPom.textContent = labParams.enablePom ? `${labParams.pomMm.toFixed(1)}mm` : `关 (${labParams.pomMm.toFixed(1)}mm)`;
+    const pomTxt = labParams.enablePom ? `${labParams.pomMm.toFixed(1)}mm` : `关 (${labParams.pomMm.toFixed(1)}mm)`;
+    valLabPom.textContent = pomTxt;
+    sliderLabPom.setAttribute('aria-valuetext', pomTxt);
     chkLabPom.closest('.module-row')?.classList.toggle('disabled', !labParams.enablePom);
 
     chkLabSatin.checked = labParams.enableSatin;
     sliderLabSatin.value = String(labParams.satinStrength);
-    valLabSatin.textContent = labParams.enableSatin ? labParams.satinStrength.toFixed(2) : `关 (${labParams.satinStrength.toFixed(2)})`;
+    const satinTxt = labParams.enableSatin ? labParams.satinStrength.toFixed(2) : `关 (${labParams.satinStrength.toFixed(2)})`;
+    valLabSatin.textContent = satinTxt;
+    sliderLabSatin.setAttribute('aria-valuetext', satinTxt);
     chkLabSatin.closest('.module-row')?.classList.toggle('disabled', !labParams.enableSatin);
 
     chkLabFresnel.checked = labParams.enableFresnel;
     sliderLabFresnel.value = String(labParams.fresnelStrength);
-    valLabFresnel.textContent = labParams.enableFresnel ? labParams.fresnelStrength.toFixed(2) : `关 (${labParams.fresnelStrength.toFixed(2)})`;
+    const fresnelTxt = labParams.enableFresnel ? labParams.fresnelStrength.toFixed(2) : `关 (${labParams.fresnelStrength.toFixed(2)})`;
+    valLabFresnel.textContent = fresnelTxt;
+    sliderLabFresnel.setAttribute('aria-valuetext', fresnelTxt);
     chkLabFresnel.closest('.module-row')?.classList.toggle('disabled', !labParams.enableFresnel);
 
     chkLabShadow.checked = labParams.enableMicroShadow;
     sliderLabShadow.value = String(labParams.microShadowStrength);
-    valLabShadow.textContent = labParams.enableMicroShadow ? labParams.microShadowStrength.toFixed(2) : `关 (${labParams.microShadowStrength.toFixed(2)})`;
+    const shadowTxt = labParams.enableMicroShadow ? labParams.microShadowStrength.toFixed(2) : `关 (${labParams.microShadowStrength.toFixed(2)})`;
+    valLabShadow.textContent = shadowTxt;
+    sliderLabShadow.setAttribute('aria-valuetext', shadowTxt);
     chkLabShadow.closest('.module-row')?.classList.toggle('disabled', !labParams.enableMicroShadow);
 
     chkLabSss.checked = labParams.enableSss;
     sliderLabSss.value = String(labParams.sssStrength);
-    valLabSss.textContent = labParams.enableSss ? labParams.sssStrength.toFixed(2) : `关 (${labParams.sssStrength.toFixed(2)})`;
+    const sssTxt = labParams.enableSss ? labParams.sssStrength.toFixed(2) : `关 (${labParams.sssStrength.toFixed(2)})`;
+    valLabSss.textContent = sssTxt;
+    sliderLabSss.setAttribute('aria-valuetext', sssTxt);
     chkLabSss.closest('.module-row')?.classList.toggle('disabled', !labParams.enableSss);
   };
   syncLabUI();
@@ -462,7 +525,11 @@ async function boot() {
       const lm = btn.dataset.lmode as InspectLightMode;
       controller.inspectLightMode = lm;
       valLightMode.textContent = lightModeLabels[lm];
-      document.querySelectorAll('#inspect-light-switch .seg-btn').forEach(b => b.classList.toggle('active', b === btn));
+      document.querySelectorAll<HTMLButtonElement>('#inspect-light-switch .seg-btn').forEach(b => {
+        const isActive = b === btn;
+        b.classList.toggle('active', isActive);
+        b.setAttribute('aria-pressed', String(isActive));
+      });
     });
   });
 
@@ -492,12 +559,24 @@ async function boot() {
     activeArtwork.material.applyParams(activeArtwork.params);
   });
 
-  // Resize handler
-  window.addEventListener('resize', () => {
+  // Resize handler & page teardown cleanup
+  const onResize = () => {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
-  });
+  };
+  window.addEventListener('resize', onResize);
+
+  let rafId = 0;
+  window.addEventListener('pagehide', () => {
+    cancelAnimationFrame(rafId);
+    window.removeEventListener('resize', onResize);
+    controller.dispose();
+    gallery.dispose();
+    audioManager.dispose();
+    loader.dispose();
+    renderer.dispose();
+  }, { once: true });
 
   // Two-stage loading:
   // Stage 1: Load ALL artwork previews in parallel so every wall displays immediately on entry
@@ -580,7 +659,7 @@ async function boot() {
   // Render Loop
   const clock = new THREE.Clock();
   function animate() {
-    requestAnimationFrame(animate);
+    rafId = requestAnimationFrame(animate);
     const dt = Math.min(0.05, clock.getDelta());
     const elapsed = clock.getElapsedTime();
     controller.update(dt, elapsed);

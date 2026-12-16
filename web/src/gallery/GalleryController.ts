@@ -10,6 +10,7 @@ export interface ControllerCallbacks {
   onHoverChange: (label: string | null, x: number, y: number) => void;
   onClickDoor: (label: string) => void;
   onTourChange?: (active: boolean, stepIndex: number, total: number) => void;
+  onDismissOverlays?: () => boolean;
 }
 
 export class GalleryController {
@@ -69,6 +70,17 @@ export class GalleryController {
   private savedExploreYaw = 0;
   private savedExplorePitch = 0;
   private isExitingInspect = false;
+  private scene: THREE.Scene;
+
+  // Named bound event handlers so dispose() can cleanly detach all window/dom listeners
+  private onKeyDown!: (e: KeyboardEvent) => void;
+  private onKeyUp!: (e: KeyboardEvent) => void;
+  private onWheel!: () => void;
+  private onPointerDown!: (e: PointerEvent) => void;
+  private onPointerMove!: (e: PointerEvent) => void;
+  private onPointerUp!: (e: PointerEvent) => void;
+  private onPointerCancel!: (e: PointerEvent) => void;
+  private onWindowBlur!: () => void;
 
   // Reusable scratch vectors to avoid per-frame GC allocations
   private _forward = new THREE.Vector3();
@@ -91,6 +103,7 @@ export class GalleryController {
     obstacles: ObstacleBox[],
     callbacks: ControllerCallbacks
   ) {
+    this.scene = scene;
     this.camera = camera;
     this.dom = dom;
     this.room = room;
@@ -310,26 +323,36 @@ export class GalleryController {
   }
 
   private bindEvents() {
-    window.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && this.mode === 'inspect') {
-        this.exitInspect();
-        return;
+    this.onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        // Prioritize dismissing open drawers/cards before exiting Inspect Mode
+        if (this.callbacks.onDismissOverlays?.()) {
+          return;
+        }
+        if (this.mode === 'inspect') {
+          this.exitInspect();
+          return;
+        }
       }
       if (this.tourActive && ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
         this.stopTour();
       }
       this.keys.add(e.code);
-    });
+    };
 
-    window.addEventListener('keyup', (e) => {
+    this.onKeyUp = (e: KeyboardEvent) => {
       this.keys.delete(e.code);
-    });
+    };
 
-    this.dom.addEventListener('wheel', () => {
+    this.onWheel = () => {
       if (this.tourActive) this.stopTour();
-    }, { passive: true });
+    };
 
-    this.dom.addEventListener('pointerdown', (e) => {
+    this.onPointerDown = (e: PointerEvent) => {
+      // Light-dismiss any open drawer/card when clicking/tapping directly on the 3D canvas
+      if (this.callbacks.onDismissOverlays?.()) {
+        return;
+      }
       if (this.tourActive) {
         // Let user take over seamlessly at the current artwork
         this.stopTour();
@@ -350,9 +373,9 @@ export class GalleryController {
         const pts = Array.from(this.activePointers.values());
         this.lastPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
       }
-    });
+    };
 
-    window.addEventListener('pointermove', (e) => {
+    this.onPointerMove = (e: PointerEvent) => {
       this.mouseNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
       this.mouseNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
 
@@ -387,7 +410,7 @@ export class GalleryController {
         this.hoverClient.set(e.clientX, e.clientY);
         this.hoverDirty = true;
       }
-    });
+    };
 
     const releasePointer = (e: PointerEvent, allowClick: boolean) => {
       const wasTracked = this.activePointers.delete(e.pointerId);
@@ -405,15 +428,43 @@ export class GalleryController {
       }
     };
 
-    window.addEventListener('pointerup', (e) => releasePointer(e, true));
-    window.addEventListener('pointercancel', (e) => releasePointer(e, false));
+    this.onPointerUp = (e: PointerEvent) => releasePointer(e, true);
+    this.onPointerCancel = (e: PointerEvent) => releasePointer(e, false);
 
-    window.addEventListener('blur', () => {
+    this.onWindowBlur = () => {
       this.keys.clear();
       this.activePointers.clear();
       this.isDraggingLook = false;
       this.hadMultiTouch = false;
-    });
+    };
+
+    window.addEventListener('keydown', this.onKeyDown);
+    window.addEventListener('keyup', this.onKeyUp);
+    this.dom.addEventListener('wheel', this.onWheel, { passive: true });
+    this.dom.addEventListener('pointerdown', this.onPointerDown);
+    window.addEventListener('pointermove', this.onPointerMove);
+    window.addEventListener('pointerup', this.onPointerUp);
+    window.addEventListener('pointercancel', this.onPointerCancel);
+    window.addEventListener('blur', this.onWindowBlur);
+  }
+
+  dispose() {
+    window.removeEventListener('keydown', this.onKeyDown);
+    window.removeEventListener('keyup', this.onKeyUp);
+    this.dom.removeEventListener('wheel', this.onWheel);
+    this.dom.removeEventListener('pointerdown', this.onPointerDown);
+    window.removeEventListener('pointermove', this.onPointerMove);
+    window.removeEventListener('pointerup', this.onPointerUp);
+    window.removeEventListener('pointercancel', this.onPointerCancel);
+    window.removeEventListener('blur', this.onWindowBlur);
+
+    this.orbit.dispose();
+    this.floorMarker.geometry.dispose();
+    (this.floorMarker.material as THREE.Material).dispose();
+    this.lightOrb.geometry.dispose();
+    (this.lightOrb.material as THREE.Material).dispose();
+    this.scene.remove(this.floorMarker);
+    this.scene.remove(this.lightOrb);
   }
 
   private updateHover(clientX: number, clientY: number) {

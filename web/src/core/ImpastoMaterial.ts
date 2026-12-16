@@ -17,6 +17,12 @@ function createPlaceholderTexture(r: number, g: number, b: number, a = 255): THR
 }
 
 export class ImpastoMaterial extends THREE.ShaderMaterial {
+  private placeholders: {
+    white: THREE.DataTexture | null;
+    normal: THREE.DataTexture | null;
+    data: THREE.DataTexture | null;
+  };
+
   constructor(physicalSize: [number, number], params: ImpastoMaterialParams, spotKelvin = 3900) {
     const fallbackWhite = createPlaceholderTexture(230, 230, 235);
     const fallbackNormal = createPlaceholderTexture(128, 128, 255);
@@ -55,17 +61,77 @@ export class ImpastoMaterial extends THREE.ShaderMaterial {
         uLabSss: { value: 0.0 }
       }
     });
+
+    this.placeholders = {
+      white: fallbackWhite,
+      normal: fallbackNormal,
+      data: fallbackData
+    };
+  }
+
+  private tryDisposeWhitePlaceholder() {
+    const ph = this.placeholders.white;
+    if (ph && this.uniforms.uOrigMap.value !== ph && this.uniforms.uAlbedoMap.value !== ph) {
+      ph.dispose();
+      this.placeholders.white = null;
+    }
   }
 
   setOriginalTexture(tex: THREE.Texture) {
+    const prev = this.uniforms.uOrigMap.value as THREE.Texture | null;
     this.uniforms.uOrigMap.value = tex;
+    if (prev && prev !== tex && prev !== this.placeholders.white && prev !== this.uniforms.uAlbedoMap.value) {
+      prev.dispose();
+    }
+    this.tryDisposeWhitePlaceholder();
   }
 
   setPackedMaps(albedo: THREE.Texture, normal: THREE.Texture, data: THREE.Texture) {
+    const prevAlbedo = this.uniforms.uAlbedoMap.value as THREE.Texture | null;
+    const prevNormal = this.uniforms.uNormalMap.value as THREE.Texture | null;
+    const prevData = this.uniforms.uDataMap.value as THREE.Texture | null;
+
     this.uniforms.uAlbedoMap.value = albedo;
     this.uniforms.uNormalMap.value = normal;
     this.uniforms.uDataMap.value = data;
     this.uniforms.uMapsReady.value = 1.0;
+
+    if (prevAlbedo && prevAlbedo !== albedo && prevAlbedo !== this.placeholders.white && prevAlbedo !== this.uniforms.uOrigMap.value) {
+      prevAlbedo.dispose();
+    }
+    this.tryDisposeWhitePlaceholder();
+
+    if (prevNormal && prevNormal !== normal) {
+      prevNormal.dispose();
+      if (prevNormal === this.placeholders.normal) this.placeholders.normal = null;
+    }
+    if (prevData && prevData !== data) {
+      prevData.dispose();
+      if (prevData === this.placeholders.data) this.placeholders.data = null;
+    }
+  }
+
+  dispose() {
+    const seen = new Set<THREE.Texture>();
+    const textures = [
+      this.uniforms.uOrigMap.value,
+      this.uniforms.uAlbedoMap.value,
+      this.uniforms.uNormalMap.value,
+      this.uniforms.uDataMap.value,
+      this.placeholders.white,
+      this.placeholders.normal,
+      this.placeholders.data
+    ];
+    for (const tex of textures) {
+      if (tex instanceof THREE.Texture && !seen.has(tex)) {
+        seen.add(tex);
+        tex.dispose();
+      }
+    }
+    this.placeholders.white = null;
+    this.placeholders.normal = null;
+    this.placeholders.data = null;
+    super.dispose();
   }
 
   applyParams(params: ImpastoMaterialParams) {
