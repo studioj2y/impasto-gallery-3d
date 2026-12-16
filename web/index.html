@@ -7,7 +7,7 @@
   <link rel="preload" href="./artworks/gallery.json" as="fetch" crossorigin />
   <link rel="preload" href="./artworks/06-nishuohuahenchenwo.webp" as="image" type="image/webp" fetchpriority="high" />
 </head>
-<body>
+<body style="background:#ffffff">
   <div id="app">
     <main id="canvas-container" aria-label="3D 虚拟厚涂美术馆展厅"></main>
 
@@ -232,6 +232,9 @@
 
     <!-- Accessible Status Toast -->
     <div id="toast" class="glass-pill" role="status" aria-live="polite" aria-atomic="true"></div>
+
+    <!-- First-Screen Pure White Fade-In Curtain -->
+    <div id="entry-curtain" aria-hidden="true"></div>
   </div>
   <script type="module" src="/src/main.ts"></script>
 </body>

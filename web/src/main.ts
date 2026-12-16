@@ -22,6 +22,23 @@ const RECOMMENDED_LAB_PARAMS: LabMaterialParams = {
   sssStrength: 0.20
 };
 
+let curtainRevealed = false;
+function revealEntryCurtain() {
+  if (curtainRevealed) return;
+  curtainRevealed = true;
+  const curtain = document.getElementById('entry-curtain');
+  if (!curtain) return;
+  const cleanup = () => curtain.remove();
+  curtain.addEventListener('transitionend', cleanup, { once: true });
+  curtain.classList.add('revealed');
+  requestAnimationFrame(() => {
+    if (curtain.isConnected && curtain.getAnimations().length === 0) {
+      cleanup();
+    }
+  });
+  window.setTimeout(cleanup, 1500);
+}
+
 function showToast(msg: string) {
   const el = document.getElementById('toast')!;
   el.textContent = msg;
@@ -169,7 +186,7 @@ async function boot() {
     return dismissed;
   };
 
-  // Ambient Gallery BGM (Quiet Canvas)
+  // Ambient Gallery BGM (Quiet Canvas) — enabled by default with autoplay-policy fallback
   const audioManager = new GalleryAudioManager('./audio/quiet-canvas.mp3', (playing) => {
     btnBgm.classList.toggle('active', playing);
     btnBgm.setAttribute('aria-pressed', String(playing));
@@ -180,6 +197,7 @@ async function boot() {
     const ok = await audioManager.toggle();
     if (ok) showToast('正在播放展厅氛围音乐 · Quiet Canvas');
   });
+  void audioManager.startDefault();
 
   const inspectTitle = document.getElementById('inspect-title')!;
   const inspectMeta = document.getElementById('inspect-meta')!;
@@ -583,9 +601,23 @@ async function boot() {
   // Stage 2: Extract packed impasto PBR maps sequentially in Worker (prioritizing North main wall)
   const loader = new AssetLoader(renderer);
   const totalCount = gallery.artworks.length;
+  const northTotal = gallery.artworks.filter(a => a.config.wall === 'north').length;
+  let northLoaded = 0;
   let previewCount = 0;
   let doneCount = 0;
   let failedCount = 0;
+
+  let revealScheduled = false;
+  const triggerEntryReveal = () => {
+    if (revealScheduled) return;
+    revealScheduled = true;
+    window.clearTimeout(revealFallbackTimer);
+    // Wait two painted frames so loaded textures render on canvas before lifting the white veil
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => revealEntryCurtain());
+    });
+  };
+  const revealFallbackTimer = window.setTimeout(triggerEntryReveal, 1300);
 
   const updateStatus = () => {
     if (doneCount < totalCount) {
@@ -624,10 +656,15 @@ async function boot() {
             failedCount++;
             console.error(`展品 ${art.config.id} 预览加载失败:`, err);
           } finally {
+            if (art.config.wall === 'north') {
+              northLoaded++;
+              if (northLoaded >= northTotal) triggerEntryReveal();
+            }
             updateStatus();
           }
         })
       );
+      triggerEntryReveal();
 
       // Prioritize North wall (directly in front of spawn) for relief upgrade first
       extractQueue.sort((a, b) => {
@@ -670,6 +707,7 @@ async function boot() {
 
 boot().catch((err) => {
   console.error(err);
+  revealEntryCurtain();
   const subEl = document.getElementById('gallery-sub');
   if (subEl) subEl.textContent = '展厅配置加载失败，请检查控制台日志';
 });

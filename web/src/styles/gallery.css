@@ -9,7 +9,7 @@ html, body, #app, #canvas-container {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background-color: #141518;
+  background-color: #ffffff;
   color: #f3f4f6;
   font-family: -apple-system, BlinkMacSystemFont, "Inter", "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
   user-select: none;
@@ -19,7 +19,30 @@ html, body, #app, #canvas-container {
   position: fixed;
   inset: 0;
   z-index: 1;
+  background-color: #f5f4f0;
   touch-action: none;
+}
+
+#entry-curtain {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: #ffffff;
+  opacity: 1;
+  pointer-events: auto;
+  will-change: opacity;
+  transition: opacity 1.15s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+#entry-curtain.revealed {
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #entry-curtain {
+    transition-duration: 0.2s;
+  }
 }
 
 #canvas-container canvas {
@@ -242,11 +265,16 @@ html, body, #app, #canvas-container {
 
 .bgm-btn.active .eq-bars i {
   opacity: 1;
-  animation: eqPulse 1.1s ease-in-out infinite alternate;
 }
 
-.bgm-btn.active .eq-bars i:nth-child(2) { animation-delay: 0.25s; }
-.bgm-btn.active .eq-bars i:nth-child(3) { animation-delay: 0.55s; }
+@media (prefers-reduced-motion: no-preference) {
+  .bgm-btn.active .eq-bars i {
+    animation: eqPulse 1.1s ease-in-out infinite alternate;
+  }
+
+  .bgm-btn.active .eq-bars i:nth-child(2) { animation-delay: 0.25s; }
+  .bgm-btn.active .eq-bars i:nth-child(3) { animation-delay: 0.55s; }
+}
 
 @keyframes eqPulse {
   0% { height: 3px; }

@@ -4,8 +4,11 @@ export class GalleryAudioManager {
   private fadeRaf: number | null = null;
   private playing = false;
   private pausedByVisibility = false;
+  private pendingAutoplay = false;
+  private unlockInFlight = false;
   private onStateChange?: (playing: boolean) => void;
   private handleVisibilityChange: () => void;
+  private handleFirstGesture: (e: Event) => void;
 
   constructor(src: string, onStateChange?: (playing: boolean) => void) {
     this.audio = new Audio(src);
@@ -20,6 +23,17 @@ export class GalleryAudioManager {
         this.onStateChange?.(false);
       }
     });
+
+    // Unlock default-on BGM on the first user gesture when browser blocks immediate autoplay
+    this.handleFirstGesture = (e: Event) => {
+      if (!this.pendingAutoplay || this.playing || this.unlockInFlight) return;
+      if (e.target instanceof Element && e.target.closest('#btn-bgm')) return;
+      this.unlockInFlight = true;
+      void this.play(1400, true).then((ok) => {
+        this.unlockInFlight = false;
+        if (ok) this.clearPendingAutoplay();
+      });
+    };
 
     // Auto-pause when tab is backgrounded and smoothly resume when user returns
     this.handleVisibilityChange = () => {
@@ -52,6 +66,14 @@ export class GalleryAudioManager {
     return this.playing;
   }
 
+  async startDefault(): Promise<boolean> {
+    this.audio.preload = 'auto';
+    const ok = await this.play(1600, true);
+    if (ok) return true;
+    this.armAutoplayOnFirstGesture();
+    return false;
+  }
+
   async toggle(): Promise<boolean> {
     if (this.playing) {
       this.pause();
@@ -60,15 +82,18 @@ export class GalleryAudioManager {
     return this.play();
   }
 
-  async play(): Promise<boolean> {
+  async play(fadeMs = 1300, silentOnBlock = false): Promise<boolean> {
     try {
       await this.audio.play();
+      this.clearPendingAutoplay();
       this.playing = true;
       this.onStateChange?.(true);
-      this.fadeTo(this.targetVolume, 1300);
+      this.fadeTo(this.targetVolume, fadeMs);
       return true;
     } catch (err) {
-      console.warn('BGM playback blocked or failed:', err);
+      if (!silentOnBlock) {
+        console.warn('BGM playback blocked or failed:', err);
+      }
       this.playing = false;
       this.onStateChange?.(false);
       return false;
@@ -76,6 +101,7 @@ export class GalleryAudioManager {
   }
 
   pause() {
+    this.clearPendingAutoplay();
     this.pausedByVisibility = false;
     if (!this.playing) return;
     this.playing = false;
@@ -86,6 +112,7 @@ export class GalleryAudioManager {
   }
 
   dispose() {
+    this.clearPendingAutoplay();
     document.removeEventListener('visibilitychange', this.handleVisibilityChange);
     if (this.fadeRaf !== null) {
       cancelAnimationFrame(this.fadeRaf);
@@ -95,6 +122,26 @@ export class GalleryAudioManager {
     this.pausedByVisibility = false;
     this.audio.pause();
     this.audio.src = '';
+  }
+
+  private armAutoplayOnFirstGesture() {
+    if (this.pendingAutoplay) return;
+    this.pendingAutoplay = true;
+    const opts: AddEventListenerOptions = { capture: true, passive: true };
+    window.addEventListener('pointerdown', this.handleFirstGesture, opts);
+    window.addEventListener('click', this.handleFirstGesture, opts);
+    window.addEventListener('keydown', this.handleFirstGesture, opts);
+    window.addEventListener('touchend', this.handleFirstGesture, opts);
+  }
+
+  private clearPendingAutoplay() {
+    if (!this.pendingAutoplay) return;
+    this.pendingAutoplay = false;
+    const opts: AddEventListenerOptions = { capture: true };
+    window.removeEventListener('pointerdown', this.handleFirstGesture, opts);
+    window.removeEventListener('click', this.handleFirstGesture, opts);
+    window.removeEventListener('keydown', this.handleFirstGesture, opts);
+    window.removeEventListener('touchend', this.handleFirstGesture, opts);
   }
 
   private fadeTo(target: number, durationMs: number, onDone?: () => void) {
