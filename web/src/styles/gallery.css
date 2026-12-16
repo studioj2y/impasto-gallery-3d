@@ -19,6 +19,12 @@ html, body, #app, #canvas-container {
   position: fixed;
   inset: 0;
   z-index: 1;
+  touch-action: none;
+}
+
+#canvas-container canvas {
+  display: block;
+  touch-action: none;
 }
 
 .hidden {
@@ -39,13 +45,13 @@ html, body, #app, #canvas-container {
   left: 16px;
   right: 16px;
   z-index: 20;
-  max-width: 760px;
+  max-width: 920px;
   border-radius: 16px;
   padding: 10px 14px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
   flex-wrap: wrap;
 }
 
@@ -202,6 +208,187 @@ html, body, #app, #canvas-container {
   background: rgba(255, 255, 255, 0.16);
 }
 
+.icon-btn.active {
+  background: rgba(251, 191, 36, 0.22);
+  border-color: rgba(251, 191, 36, 0.42);
+  color: #fde68a;
+}
+
+.bgm-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.eq-bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 11px;
+}
+
+.eq-bars i {
+  display: block;
+  width: 2px;
+  height: 4px;
+  border-radius: 1px;
+  background: currentColor;
+  opacity: 0.65;
+  transition: height 0.2s ease, opacity 0.2s ease;
+}
+
+.eq-bars i:nth-child(2) { height: 7px; }
+.eq-bars i:nth-child(3) { height: 5px; }
+
+.bgm-btn.active .eq-bars i {
+  opacity: 1;
+  animation: eqPulse 1.1s ease-in-out infinite alternate;
+}
+
+.bgm-btn.active .eq-bars i:nth-child(2) { animation-delay: 0.25s; }
+.bgm-btn.active .eq-bars i:nth-child(3) { animation-delay: 0.55s; }
+
+@keyframes eqPulse {
+  0% { height: 3px; }
+  100% { height: 11px; }
+}
+
+/* Catalog Drawer */
+#catalog-drawer {
+  position: fixed;
+  top: 78px;
+  left: 16px;
+  z-index: 26;
+  width: 312px;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 150px);
+  border-radius: 16px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.catalog-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.catalog-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.04);
+  color: #f3f4f6;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.catalog-item:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.catalog-item.active {
+  background: rgba(251, 191, 36, 0.16);
+  border-color: rgba(251, 191, 36, 0.38);
+}
+
+.catalog-thumb {
+  width: 40px;
+  height: 40px;
+  border-radius: 6px;
+  object-fit: cover;
+  background: rgba(255, 255, 255, 0.08);
+  flex-shrink: 0;
+}
+
+.catalog-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.catalog-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: #fff;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.catalog-sub {
+  font-size: 10.5px;
+  color: rgba(255, 255, 255, 0.56);
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Curatorial Story Note Card */
+#note-card {
+  position: fixed;
+  bottom: 66px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 26;
+  width: 390px;
+  max-width: calc(100vw - 32px);
+  border-radius: 16px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.note-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #fff;
+}
+
+.note-meta {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.58);
+  margin-top: 2px;
+}
+
+.note-body {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: rgba(255, 255, 255, 0.86);
+  user-select: text;
+}
+
+.tour-badge {
+  font-size: 10px;
+  font-weight: 600;
+  color: #fde68a;
+  background: rgba(251, 191, 36, 0.18);
+  border: 1px solid rgba(251, 191, 36, 0.34);
+  padding: 1px 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.hint-touch {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .hint-desktop { display: none; }
+  .hint-touch { display: inline; }
+}
+
 .close-btn {
   background: rgba(251, 191, 36, 0.16);
   border-color: rgba(251, 191, 36, 0.35);
@@ -302,6 +489,12 @@ html, body, #app, #canvas-container {
 .bar-icon-btn:hover, .bar-text-btn:hover {
   background: rgba(255, 255, 255, 0.16);
   color: #fff;
+}
+
+.bar-text-btn.active {
+  background: rgba(251, 191, 36, 0.20);
+  border-color: rgba(251, 191, 36, 0.38);
+  color: #fde68a;
 }
 
 .bar-close-btn {
@@ -472,13 +665,32 @@ input[type="range"]::-webkit-slider-thumb {
     top: 10px;
     left: 10px;
     right: 10px;
+    padding: 8px 10px;
+    gap: 8px;
+  }
+  .bar-actions {
+    width: 100%;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .icon-btn, .seg-btn {
+    padding: 6px 9px;
+  }
+  #catalog-drawer {
+    top: 112px;
+    left: 10px;
+    right: 10px;
+    width: auto;
+    max-height: calc(100vh - 176px);
   }
   #inspect-bar {
     bottom: 12px;
-    left: 12px;
-    right: 54px;
+    left: 10px;
+    right: 52px;
     transform: none;
     max-width: none;
+    padding: 6px 8px;
+    gap: 5px;
   }
   .caption-meta {
     display: none;
@@ -486,14 +698,21 @@ input[type="range"]::-webkit-slider-thumb {
   .inspect-caption .sep {
     display: none;
   }
+  #note-card {
+    bottom: 58px;
+    left: 10px;
+    right: 10px;
+    transform: none;
+    width: auto;
+  }
   .tuning-fab {
     bottom: 12px;
-    right: 12px;
+    right: 10px;
   }
   #tuning-drawer {
     bottom: 52px;
-    left: 12px;
-    right: 12px;
+    left: 10px;
+    right: 10px;
     width: auto;
     max-height: 56vh;
   }

@@ -88,7 +88,37 @@ function createLinenCanvasTextures(): { bumpMap: THREE.CanvasTexture; roughnessM
   return { bumpMap, roughnessMap };
 }
 
+function createSpotlightWashTex(): THREE.CanvasTexture {
+  const size = 256;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d')!;
+  ctx.clearRect(0, 0, size, size);
+
+  // Soft gallery track spotlight cone: softly brighter near upper-center, feathering cleanly down/outward
+  ctx.save();
+  ctx.translate(size * 0.5, size * 0.40);
+  ctx.scale(0.88, 1.08);
+  const g = ctx.createRadialGradient(0, 0, 8, 0, 12, size * 0.48);
+  g.addColorStop(0.0, 'rgba(255, 246, 230, 0.92)');
+  g.addColorStop(0.32, 'rgba(255, 241, 218, 0.52)');
+  g.addColorStop(0.68, 'rgba(255, 236, 206, 0.14)');
+  g.addColorStop(1.0, 'rgba(255, 232, 198, 0.0)');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(0, 0, size * 0.52, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 const SHARED_SHADOW_TEX = createSoftDropShadowTex();
+const SHARED_SPOT_WASH_TEX = createSpotlightWashTex();
 const SHARED_LINEN_MAPS = createLinenCanvasTextures();
 
 function applyGalleryExtendUVs(geom: THREE.BoxGeometry, width: number, height: number, depth: number) {
@@ -193,6 +223,7 @@ export class ArtworkEntity {
   public currentLightPos = new THREE.Vector3();
 
   private dropShadowMat: THREE.MeshBasicMaterial;
+  private spotWashMat: THREE.MeshBasicMaterial;
   private stretcherMat: THREE.MeshStandardMaterial;
   private plaqueEdgeMat: THREE.MeshStandardMaterial;
 
@@ -203,6 +234,21 @@ export class ArtworkEntity {
     const [W, H] = config.physicalSize;
     const depth = config.canvasDepth ?? 0.045;
     const floatGap = 0.005;
+
+    // 0. Focused museum track spotlight wash pool on wall behind & above artwork (zero shadow-map cost)
+    this.spotWashMat = new THREE.MeshBasicMaterial({
+      map: SHARED_SPOT_WASH_TEX,
+      color: kelvinToColor(config.spotKelvin ?? 3900),
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      opacity: 0.14
+    });
+    const washW = Math.min(2.6, W * 1.95 + 0.65);
+    const washH = Math.min(2.9, H * 1.85 + 0.95);
+    const washMesh = new THREE.Mesh(new THREE.PlaneGeometry(washW, washH), this.spotWashMat);
+    washMesh.position.set(0, Math.min(0.45, H * 0.16 + 0.12), 0.0008);
+    this.group.add(washMesh);
 
     // 1. Soft rectangular museum drop shadow directly behind stretcher
     this.dropShadowMat = new THREE.MeshBasicMaterial({
@@ -317,7 +363,11 @@ export class ArtworkEntity {
   }
 
   setMoodStyle(isWhiteCube: boolean) {
-    this.dropShadowMat.opacity = isWhiteCube ? 0.64 : 0.82;
+    this.dropShadowMat.opacity = isWhiteCube ? 0.64 : 0.84;
+    this.spotWashMat.opacity = isWhiteCube ? 0.13 : 0.34;
+    this.spotWashMat.color.copy(
+      kelvinToColor(isWhiteCube ? (this.config.spotKelvin ?? 3950) : 3450)
+    );
     this.plaqueEdgeMat.color.set(isWhiteCube ? '#dcdde0' : '#4a4a52');
     this.material.setMood(
       isWhiteCube ? 1.0 : 0.0,

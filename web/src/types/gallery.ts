@@ -34,6 +34,7 @@ export interface ArtworkConfig {
   title: string;
   subtitle: string;
   year?: string;
+  note?: string;
   mode: 'jpeg' | 'offline';
   source?: string;
   maps?: OfflineMapPaths;

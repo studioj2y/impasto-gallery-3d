@@ -24,31 +24,55 @@
           <button data-mood="whitecube" class="seg-btn active">白盒美术馆</button>
           <button data-mood="night" class="seg-btn">丝绒暗展</button>
         </div>
-        <button id="btn-overview" class="icon-btn" title="回到展厅入口视角">入口视角</button>
+        <button id="btn-catalog" class="icon-btn" title="展品目录与快速跳转">目录</button>
+        <button id="btn-tour" class="icon-btn" title="按策展动线自动巡展">自动巡展</button>
+        <button id="btn-bgm" class="icon-btn bgm-btn" title="播放/静音展厅氛围音乐 · Quiet Canvas" aria-label="展厅氛围音乐">
+          <span class="eq-bars" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span class="bgm-label">音乐</span>
+        </button>
+        <button id="btn-overview" class="icon-btn" title="回到展厅入口视角">入口</button>
       </div>
     </header>
 
+    <!-- Exhibition Catalog Drawer (Hidden by Default) -->
+    <aside id="catalog-drawer" class="glass-panel hidden">
+      <div class="panel-head">
+        <div class="drawer-title">展品目录 · 快速跳转</div>
+        <button id="btn-close-catalog" class="mini-btn" title="关闭目录">关闭</button>
+      </div>
+      <div id="catalog-list" class="catalog-list"></div>
+    </aside>
+
     <!-- Bottom Explore Hint -->
     <div id="explore-hint" class="glass-pill">
-      <span>WASD / 方向键漫游</span>
-      <span class="sep">·</span>
-      <span>拖拽环顾</span>
-      <span class="sep">·</span>
-      <span>点击地面移动</span>
-      <span class="sep">·</span>
-      <strong>点击画作近距离赏析厚涂笔触</strong>
+      <span class="hint-desktop">WASD / 方向键漫游 · 拖拽环顾 · 点击地面移动 · <strong>点击画作近距离赏析</strong></span>
+      <span class="hint-touch">单指滑动环顾 · 双指捏合前后移动 · 点击地面漫游 · <strong>点击画作赏析</strong></span>
+    </div>
+
+    <!-- Collapsible Artwork Curatorial Story Card (Only shown on demand, never blocks painting by default) -->
+    <div id="note-card" class="glass-panel hidden">
+      <div class="panel-head">
+        <div>
+          <div id="note-title" class="note-title">画作标题</div>
+          <div id="note-meta" class="note-meta">2026 · 97 × 130 cm</div>
+        </div>
+        <button id="btn-close-note" class="mini-btn">收起</button>
+      </div>
+      <p id="note-body" class="note-body"></p>
     </div>
 
     <!-- Minimal Non-Obstructing Inspect Caption Bar (Bottom Center) -->
     <div id="inspect-bar" class="glass-pill hidden">
       <button id="btn-prev-art" class="bar-icon-btn" title="上一幅">←</button>
       <div class="inspect-caption">
+        <span id="tour-badge" class="tour-badge hidden">巡展 1/9</span>
         <span id="inspect-title" class="caption-title">画作标题</span>
         <span class="sep">·</span>
         <span id="inspect-meta" class="caption-meta">140 × 105 cm</span>
       </div>
       <button id="btn-next-art" class="bar-icon-btn" title="下一幅">→</button>
       <span class="v-divider"></span>
+      <button id="btn-toggle-note" class="bar-text-btn" title="查看作品创作笔记">笔记</button>
       <button id="btn-reset-view" class="bar-text-btn" title="回正视角">回正</button>
       <button id="btn-exit-inspect" class="bar-close-btn" title="返回展厅漫游 (ESC)">返回</button>
     </div>

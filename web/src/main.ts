@@ -2,6 +2,7 @@ import './styles/gallery.css';
 import * as THREE from 'three';
 
 import { AssetLoader, type PreparedArtworkExtract } from './core/AssetLoader';
+import { GalleryAudioManager } from './core/AudioManager';
 import { buildGalleryRoom } from './gallery/RoomBuilder';
 import { GalleryController } from './gallery/GalleryController';
 import type { ArtworkEntity } from './gallery/ArtworkEntity';
@@ -81,6 +82,22 @@ async function boot() {
   const btnToggleTuning = document.getElementById('btn-toggle-tuning')!;
   const btnCloseTuning = document.getElementById('btn-close-tuning')!;
 
+  const catalogDrawer = document.getElementById('catalog-drawer')!;
+  const catalogList = document.getElementById('catalog-list')!;
+  const btnCatalog = document.getElementById('btn-catalog')!;
+  const btnCloseCatalog = document.getElementById('btn-close-catalog')!;
+
+  const btnTour = document.getElementById('btn-tour')!;
+  const tourBadge = document.getElementById('tour-badge')!;
+  const btnBgm = document.getElementById('btn-bgm')!;
+
+  const noteCard = document.getElementById('note-card')!;
+  const noteTitle = document.getElementById('note-title')!;
+  const noteMeta = document.getElementById('note-meta')!;
+  const noteBody = document.getElementById('note-body')!;
+  const btnToggleNote = document.getElementById('btn-toggle-note')!;
+  const btnCloseNote = document.getElementById('btn-close-note')!;
+
   const setTuningOpen = (open: boolean) => {
     tuningDrawer.classList.toggle('hidden', !open);
     btnToggleTuning.classList.toggle('active', open);
@@ -89,6 +106,35 @@ async function boot() {
     setTuningOpen(tuningDrawer.classList.contains('hidden'));
   });
   btnCloseTuning.addEventListener('click', () => setTuningOpen(false));
+
+  const setCatalogOpen = (open: boolean) => {
+    catalogDrawer.classList.toggle('hidden', !open);
+    btnCatalog.classList.toggle('active', open);
+  };
+  btnCatalog.addEventListener('click', () => {
+    setCatalogOpen(catalogDrawer.classList.contains('hidden'));
+  });
+  btnCloseCatalog.addEventListener('click', () => setCatalogOpen(false));
+
+  const setNoteOpen = (open: boolean) => {
+    noteCard.classList.toggle('hidden', !open);
+    btnToggleNote.classList.toggle('active', open);
+  };
+  btnToggleNote.addEventListener('click', () => {
+    setNoteOpen(noteCard.classList.contains('hidden'));
+  });
+  btnCloseNote.addEventListener('click', () => setNoteOpen(false));
+
+  // Ambient Gallery BGM (Quiet Canvas)
+  const audioManager = new GalleryAudioManager('./audio/quiet-canvas.mp3', (playing) => {
+    btnBgm.classList.toggle('active', playing);
+    const lbl = btnBgm.querySelector('.bgm-label');
+    if (lbl) lbl.textContent = playing ? '静听中' : '音乐';
+  });
+  btnBgm.addEventListener('click', async () => {
+    const ok = await audioManager.toggle();
+    if (ok) showToast('正在播放展厅氛围音乐 · Quiet Canvas');
+  });
 
   const inspectTitle = document.getElementById('inspect-title')!;
   const inspectMeta = document.getElementById('inspect-meta')!;
@@ -111,6 +157,11 @@ async function boot() {
     const cmH = Math.round(art.config.physicalSize[1] * 100);
     inspectMeta.textContent = `${cmW} × ${cmH} cm · ${art.config.subtitle}`;
 
+    noteTitle.textContent = art.config.title;
+    const yearStr = art.config.year ? `${art.config.year} · ` : '';
+    noteMeta.textContent = `${yearStr}${cmW} × ${cmH} cm · ${art.config.subtitle}`;
+    noteBody.textContent = art.config.note ?? '丙烯厚涂布面作品，可在赏析视角中拖拽 45° 侧看颜料刀锋起伏。';
+
     sliderPom.value = String(art.params.pomMm);
     sliderShadow.value = String(art.params.shadowStrength);
     sliderSss.value = String(art.params.sssStrength);
@@ -120,6 +171,13 @@ async function boot() {
     valShadow.textContent = art.params.shadowStrength.toFixed(2);
     valSss.textContent = art.params.sssStrength.toFixed(2);
     valCoat.textContent = art.params.clearcoat.toFixed(2);
+  };
+
+  const catalogButtons = new Map<string, HTMLButtonElement>();
+  const syncCatalogActive = (artId: string | null) => {
+    catalogButtons.forEach((btn, id) => {
+      btn.classList.toggle('active', id === artId);
+    });
   };
 
   const controller = new GalleryController(
@@ -132,17 +190,22 @@ async function boot() {
     gallery.floorMesh,
     gallery.artworks,
     gallery.interactiveMeshes,
+    gallery.obstacles,
     {
       onSelectArtwork: (art) => {
         activeArtwork = art;
         syncSlidersFromArtwork(art);
+        syncCatalogActive(art.config.id);
+        setCatalogOpen(false);
         inspectBar.classList.remove('hidden');
         exploreHint.classList.add('hidden');
       },
       onExitInspect: () => {
         activeArtwork = null;
+        syncCatalogActive(null);
         inspectBar.classList.add('hidden');
         exploreHint.classList.remove('hidden');
+        setNoteOpen(false);
         setTuningOpen(false);
       },
       onHoverChange: (label, x, y) => {
@@ -157,9 +220,65 @@ async function boot() {
       },
       onClickDoor: (label) => {
         showToast(`${label} · 第二阶段将在此开放自定义策展模式`);
+      },
+      onTourChange: (active, stepIndex, total) => {
+        btnTour.classList.toggle('active', active);
+        btnTour.textContent = active ? '停止巡展' : '自动巡展';
+        tourBadge.classList.toggle('hidden', !active);
+        if (active) {
+          tourBadge.textContent = `巡展 ${stepIndex + 1}/${total}`;
+        }
       }
     }
   );
+
+  // Build Exhibition Catalog Drawer in spatial gallery tour order
+  const wallLabels: Record<string, string> = { north: '北墙主展区', west: '西墙展区', east: '东墙展区', south: '南墙展区' };
+  for (const art of controller.getTourOrder()) {
+    const btn = document.createElement('button');
+    btn.className = 'catalog-item';
+    const cmW = Math.round(art.config.physicalSize[0] * 100);
+    const cmH = Math.round(art.config.physicalSize[1] * 100);
+
+    const thumb = document.createElement('img');
+    thumb.className = 'catalog-thumb';
+    thumb.alt = art.config.title;
+    thumb.loading = 'lazy';
+    if (art.config.source && !art.config.source.startsWith('demo:')) {
+      thumb.src = art.config.source;
+    }
+
+    const info = document.createElement('div');
+    info.className = 'catalog-info';
+    const tEl = document.createElement('div');
+    tEl.className = 'catalog-title';
+    tEl.textContent = art.config.title;
+    const sEl = document.createElement('div');
+    sEl.className = 'catalog-sub';
+    sEl.textContent = `${wallLabels[art.config.wall] ?? art.config.wall} · ${cmW} × ${cmH} cm`;
+    info.appendChild(tEl);
+    info.appendChild(sEl);
+
+    btn.appendChild(thumb);
+    btn.appendChild(info);
+    btn.addEventListener('click', () => {
+      setCatalogOpen(false);
+      controller.focusArtwork(art);
+    });
+    catalogList.appendChild(btn);
+    catalogButtons.set(art.config.id, btn);
+  }
+
+  btnTour.addEventListener('click', () => {
+    if (controller.isTouring) {
+      controller.stopTour();
+      showToast('已暂停自动巡展，可自由漫游或拖拽赏析');
+    } else {
+      setCatalogOpen(false);
+      controller.startTour(activeArtwork);
+      showToast('开始自动巡展 · 拖拽或滚轮可随时接管视角');
+    }
+  });
 
   // Mood Switch
   document.querySelectorAll<HTMLButtonElement>('#mood-switch .seg-btn').forEach(btn => {

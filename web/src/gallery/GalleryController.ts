@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { ArtworkEntity } from './ArtworkEntity';
+import type { ObstacleBox } from './RoomBuilder';
 import type { InspectLightMode, RoomConfig } from '../types/gallery';
 
 export interface ControllerCallbacks {
@@ -8,6 +9,7 @@ export interface ControllerCallbacks {
   onExitInspect: () => void;
   onHoverChange: (label: string | null, x: number, y: number) => void;
   onClickDoor: (label: string) => void;
+  onTourChange?: (active: boolean, stepIndex: number, total: number) => void;
 }
 
 export class GalleryController {
@@ -21,6 +23,7 @@ export class GalleryController {
   private artworks: ArtworkEntity[];
   private floorMesh: THREE.Mesh;
   private interactiveMeshes: THREE.Object3D[];
+  private obstacles: ObstacleBox[];
   private callbacks: ControllerCallbacks;
 
   private orbit: OrbitControls;
@@ -30,6 +33,9 @@ export class GalleryController {
   private eyeHeight = 1.56;
 
   private isDraggingLook = false;
+  private activePointers = new Map<number, { x: number; y: number }>();
+  private lastPinchDist = 0;
+  private hadMultiTouch = false;
   private pointerDownPos = new THREE.Vector2();
   private lastPointer = new THREE.Vector2();
   private mouseNDC = new THREE.Vector2(0, 0);
@@ -46,8 +52,17 @@ export class GalleryController {
     startTarget: THREE.Vector3;
     endTarget: THREE.Vector3;
     progress: number;
+    speed: number;
     onDone?: () => void;
   } | null = null;
+
+  // Guided Tour state
+  private tourOrder: ArtworkEntity[] = [];
+  private tourActive = false;
+  private tourIndex = 0;
+  private tourDwellTime = 0;
+  private readonly tourDwellDuration = 6.8;
+  private tourBaseDist = 1.2;
 
   private raycaster = new THREE.Raycaster();
   private savedExplorePos = new THREE.Vector3();
@@ -73,6 +88,7 @@ export class GalleryController {
     floorMesh: THREE.Mesh,
     artworks: ArtworkEntity[],
     interactiveMeshes: THREE.Object3D[],
+    obstacles: ObstacleBox[],
     callbacks: ControllerCallbacks
   ) {
     this.camera = camera;
@@ -81,13 +97,26 @@ export class GalleryController {
     this.floorMesh = floorMesh;
     this.artworks = artworks;
     this.interactiveMeshes = interactiveMeshes;
+    this.obstacles = obstacles;
     this.callbacks = callbacks;
+
+    // Build clockwise gallery spatial order (West -> North -> East -> South) for smooth Guided Tour
+    const wallRank: Record<string, number> = { west: 0, north: 1, east: 2, south: 3 };
+    this.tourOrder = [...artworks].sort((a, b) => {
+      const ra = wallRank[a.config.wall] ?? 9;
+      const rb = wallRank[b.config.wall] ?? 9;
+      if (ra !== rb) return ra - rb;
+      if (a.config.wall === 'west') return b.config.offsetX - a.config.offsetX; // south -> north
+      if (a.config.wall === 'east') return b.config.offsetX - a.config.offsetX; // north -> south (offsetX inverted on east)
+      return a.config.offsetX - b.config.offsetX; // left -> right on north
+    });
 
     // OrbitControls only active during Inspect Mode
     this.orbit = new OrbitControls(camera, dom);
     this.orbit.enableDamping = true;
     this.orbit.dampingFactor = 0.07;
     this.orbit.enablePan = true;
+    this.orbit.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
     this.orbit.enabled = false;
 
     // Floor click ripple indicator
@@ -112,7 +141,45 @@ export class GalleryController {
     this.bindEvents();
   }
 
+  get isTouring(): boolean {
+    return this.tourActive;
+  }
+
+  getTourOrder(): ArtworkEntity[] {
+    return this.tourOrder;
+  }
+
+  startTour(fromArtwork?: ArtworkEntity | null) {
+    if (this.tourOrder.length === 0) return;
+    this.tourActive = true;
+    if (fromArtwork) {
+      const idx = this.tourOrder.indexOf(fromArtwork);
+      this.tourIndex = idx >= 0 ? idx : 0;
+    } else {
+      this.tourIndex = 0;
+    }
+    this.tourDwellTime = 0;
+    const art = this.tourOrder[this.tourIndex];
+    this.focusArtwork(art, { keepTour: true, transitionSpeed: 0.95 });
+    this.callbacks.onTourChange?.(true, this.tourIndex, this.tourOrder.length);
+  }
+
+  stopTour(silent = false) {
+    if (!this.tourActive) return;
+    this.tourActive = false;
+    this.tourDwellTime = 0;
+    if (this.mode === 'inspect' && this.focusedArtwork && !this.camTransition) {
+      this.orbit.enabled = true;
+      this.orbit.target.copy(this.focusedArtwork.worldCenter);
+      this.orbit.update();
+    }
+    if (!silent) {
+      this.callbacks.onTourChange?.(false, this.tourIndex, this.tourOrder.length);
+    }
+  }
+
   resetToSpawn(pos: [number, number, number], look: [number, number, number]) {
+    this.stopTour();
     this.exitInspect(true);
     this.camTransition = null;
     this.isExitingInspect = false;
@@ -130,7 +197,10 @@ export class GalleryController {
     this.camera.quaternion.setFromEuler(euler);
   }
 
-  focusArtwork(art: ArtworkEntity) {
+  focusArtwork(art: ArtworkEntity, opts?: { keepTour?: boolean; transitionSpeed?: number }) {
+    if (!opts?.keepTour && this.tourActive) {
+      this.stopTour();
+    }
     if (this.mode === 'explore') {
       this.savedExplorePos.copy(this.camera.position);
       this.savedExploreYaw = this.yaw;
@@ -149,6 +219,7 @@ export class GalleryController {
     this.callbacks.onHoverChange(null, 0, 0);
 
     const dist = art.getInspectDistance(this.camera.fov, this.camera.aspect);
+    this.tourBaseDist = dist;
     const endPos = art.worldCenter.clone().addScaledVector(art.worldNormal, dist);
     const endTarget = art.worldCenter.clone();
 
@@ -160,14 +231,16 @@ export class GalleryController {
       startTarget,
       endTarget,
       progress: 0,
+      speed: opts?.transitionSpeed ?? 1.9,
       onDone: () => {
         this.orbit.target.copy(endTarget);
         this.orbit.minDistance = Math.max(0.28, Math.min(...art.config.physicalSize) * 0.42);
         this.orbit.maxDistance = dist * 2.1;
         this.orbit.minPolarAngle = Math.PI * 0.24;
         this.orbit.maxPolarAngle = Math.PI * 0.76;
-        this.orbit.enabled = true;
+        this.orbit.enabled = !this.tourActive;
         this.orbit.update();
+        this.tourDwellTime = 0;
       }
     };
 
@@ -180,6 +253,7 @@ export class GalleryController {
   }
 
   exitInspect(instant = false) {
+    this.stopTour();
     if (this.mode !== 'inspect') {
       if (instant) {
         this.camTransition = null;
@@ -222,6 +296,7 @@ export class GalleryController {
       startTarget,
       endTarget: restoreLookTarget,
       progress: 0,
+      speed: 1.9,
       onDone: () => {
         this.isExitingInspect = false;
         this.mode = 'explore';
@@ -240,6 +315,9 @@ export class GalleryController {
         this.exitInspect();
         return;
       }
+      if (this.tourActive && ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+        this.stopTour();
+      }
       this.keys.add(e.code);
     });
 
@@ -247,11 +325,30 @@ export class GalleryController {
       this.keys.delete(e.code);
     });
 
+    this.dom.addEventListener('wheel', () => {
+      if (this.tourActive) this.stopTour();
+    }, { passive: true });
+
     this.dom.addEventListener('pointerdown', (e) => {
-      this.pointerDownPos.set(e.clientX, e.clientY);
-      this.lastPointer.set(e.clientX, e.clientY);
-      if (this.mode === 'explore') {
-        this.isDraggingLook = true;
+      if (this.tourActive) {
+        // Let user take over seamlessly at the current artwork
+        this.stopTour();
+      }
+      this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (this.activePointers.size === 1) {
+        this.hadMultiTouch = false;
+        this.pointerDownPos.set(e.clientX, e.clientY);
+        this.lastPointer.set(e.clientX, e.clientY);
+        if (this.mode === 'explore') {
+          this.isDraggingLook = true;
+        }
+      } else if (this.activePointers.size === 2) {
+        this.hadMultiTouch = true;
+        this.isDraggingLook = false;
+        this.walkTarget = null;
+        this.floorMarker.visible = false;
+        const pts = Array.from(this.activePointers.values());
+        this.lastPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
       }
     });
 
@@ -259,35 +356,63 @@ export class GalleryController {
       this.mouseNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
       this.mouseNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
 
+      if (this.activePointers.has(e.pointerId)) {
+        this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      }
+
+      // Mobile 2-finger pinch in Explore Mode: pinch apart = walk forward, pinch together = step back
+      if (this.mode === 'explore' && this.activePointers.size === 2 && !this.camTransition) {
+        const pts = Array.from(this.activePointers.values());
+        const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        const deltaPinch = dist - this.lastPinchDist;
+        this.lastPinchDist = dist;
+        if (Math.abs(deltaPinch) > 0.5) {
+          this._forward.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
+          this.camera.position.addScaledVector(this._forward, deltaPinch * 0.011);
+          const clamped = this.clampToRoom(this.camera.position.x, this.camera.position.z);
+          this.camera.position.set(clamped.x, this.eyeHeight, clamped.z);
+        }
+        return;
+      }
+
       if (this.mode === 'explore' && this.isDraggingLook) {
         const dx = e.clientX - this.lastPointer.x;
         const dy = e.clientY - this.lastPointer.y;
         this.lastPointer.set(e.clientX, e.clientY);
-        this.yaw += dx * 0.0028;
-        this.pitch = THREE.MathUtils.clamp(this.pitch + dy * 0.0024, -0.55, 0.58);
+        const lookScale = e.pointerType === 'touch' ? 0.0036 : 0.0028;
+        this.yaw += dx * lookScale;
+        this.pitch = THREE.MathUtils.clamp(this.pitch + dy * (lookScale * 0.85), -0.55, 0.58);
         this.applyExploreCameraRotation();
-      } else if (this.mode === 'explore' && !this.camTransition) {
+      } else if (this.mode === 'explore' && !this.camTransition && e.pointerType !== 'touch') {
         this.hoverClient.set(e.clientX, e.clientY);
         this.hoverDirty = true;
       }
     });
 
-    window.addEventListener('pointerup', (e) => {
-      const moved = Math.hypot(e.clientX - this.pointerDownPos.x, e.clientY - this.pointerDownPos.y);
-      this.isDraggingLook = false;
-
-      if (moved < 6 && e.target === this.dom && this.mode === 'explore' && !this.camTransition) {
-        this.handleExploreClick(e.clientX, e.clientY);
+    const releasePointer = (e: PointerEvent, allowClick: boolean) => {
+      const wasTracked = this.activePointers.delete(e.pointerId);
+      if (this.activePointers.size === 1) {
+        // Transition cleanly from 2-finger pinch back to 1-finger drag without jump
+        const [remaining] = this.activePointers.values();
+        this.lastPointer.set(remaining.x, remaining.y);
+      } else if (this.activePointers.size === 0) {
+        const moved = Math.hypot(e.clientX - this.pointerDownPos.x, e.clientY - this.pointerDownPos.y);
+        this.isDraggingLook = false;
+        if (allowClick && wasTracked && !this.hadMultiTouch && moved < 8 && e.target === this.dom && this.mode === 'explore' && !this.camTransition) {
+          this.handleExploreClick(e.clientX, e.clientY);
+        }
+        this.hadMultiTouch = false;
       }
-    });
+    };
 
-    window.addEventListener('pointercancel', () => {
-      this.isDraggingLook = false;
-    });
+    window.addEventListener('pointerup', (e) => releasePointer(e, true));
+    window.addEventListener('pointercancel', (e) => releasePointer(e, false));
 
     window.addEventListener('blur', () => {
       this.keys.clear();
+      this.activePointers.clear();
       this.isDraggingLook = false;
+      this.hadMultiTouch = false;
     });
   }
 
@@ -345,16 +470,31 @@ export class GalleryController {
 
   private clampToRoom(x: number, z: number): { x: number; z: number } {
     const pad = 0.72;
-    return {
-      x: THREE.MathUtils.clamp(x, -this.room.width / 2 + pad, this.room.width / 2 - pad),
-      z: THREE.MathUtils.clamp(z, -this.room.depth / 2 + pad, this.room.depth / 2 - pad)
-    };
+    let cx = THREE.MathUtils.clamp(x, -this.room.width / 2 + pad, this.room.width / 2 - pad);
+    let cz = THREE.MathUtils.clamp(z, -this.room.depth / 2 + pad, this.room.depth / 2 - pad);
+
+    // Smooth push-out around central gallery bench so walking glides cleanly around it
+    for (const box of this.obstacles) {
+      if (cx > box.minX && cx < box.maxX && cz > box.minZ && cz < box.maxZ) {
+        const dLeft = Math.abs(cx - box.minX);
+        const dRight = Math.abs(box.maxX - cx);
+        const dFront = Math.abs(cz - box.minZ);
+        const dBack = Math.abs(box.maxZ - cz);
+        const minD = Math.min(dLeft, dRight, dFront, dBack);
+        if (minD === dLeft) cx = box.minX;
+        else if (minD === dRight) cx = box.maxX;
+        else if (minD === dFront) cz = box.minZ;
+        else cz = box.maxZ;
+      }
+    }
+
+    return { x: cx, z: cz };
   }
 
   update(dt: number, elapsed: number) {
     // 1. Camera transition animation
     if (this.camTransition) {
-      this.camTransition.progress = Math.min(1, this.camTransition.progress + dt * 1.9);
+      this.camTransition.progress = Math.min(1, this.camTransition.progress + dt * this.camTransition.speed);
       const t = 1 - Math.pow(1 - this.camTransition.progress, 3);
       this.camera.position.lerpVectors(this.camTransition.startPos, this.camTransition.endPos, t);
       this._look.lerpVectors(this.camTransition.startTarget, this.camTransition.endTarget, t);
@@ -405,10 +545,35 @@ export class GalleryController {
       return;
     }
 
-    // 3. Inspect Mode orbit & interactive grazing spotlight
+    // 3. Inspect Mode orbit, Guided Tour subtle relief arc & interactive spotlight
     if (this.mode === 'inspect' && this.focusedArtwork) {
-      this.orbit.update();
       const art = this.focusedArtwork;
+
+      if (this.tourActive) {
+        this.tourDwellTime += dt;
+        const phase = Math.min(1, this.tourDwellTime / this.tourDwellDuration);
+        // Gentle ±13 deg horizontal parallax sweep so thick impasto relief shimmers naturally
+        const angle = Math.sin(phase * Math.PI * 2) * 0.22;
+        const dist = this.tourBaseDist * (1.0 - 0.05 * Math.sin(phase * Math.PI));
+        this.camera.position
+          .copy(art.worldCenter)
+          .addScaledVector(art.worldNormal, Math.cos(angle) * dist)
+          .addScaledVector(art.worldRight, Math.sin(angle) * dist);
+        this.camera.position.y = art.worldCenter.y + Math.sin(phase * Math.PI) * 0.035;
+        this.camera.lookAt(art.worldCenter);
+
+        if (this.tourDwellTime >= this.tourDwellDuration) {
+          this.tourIndex = (this.tourIndex + 1) % this.tourOrder.length;
+          this.tourDwellTime = 0;
+          const nextArt = this.tourOrder[this.tourIndex];
+          this.focusArtwork(nextArt, { keepTour: true, transitionSpeed: 0.88 });
+          this.callbacks.onTourChange?.(true, this.tourIndex, this.tourOrder.length);
+          return;
+        }
+      } else {
+        this.orbit.update();
+      }
+
       const targetLight = this._targetLight;
 
       if (this.inspectLightMode === 'fixed') {

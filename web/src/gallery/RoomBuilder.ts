@@ -261,11 +261,106 @@ function applyFloorEdgeAO(geom: THREE.PlaneGeometry, width: number, depth: numbe
   geom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 }
 
+function createWalnutWoodMaps(maxAniso: number): {
+  map: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+} {
+  const size = 256;
+  const colCanvas = document.createElement('canvas');
+  colCanvas.width = size; colCanvas.height = size;
+  const colCtx = colCanvas.getContext('2d')!;
+  const colImg = colCtx.createImageData(size, size);
+
+  const bmpCanvas = document.createElement('canvas');
+  bmpCanvas.width = size; bmpCanvas.height = size;
+  const bmpCtx = bmpCanvas.getContext('2d')!;
+  const bmpImg = bmpCtx.createImageData(size, size);
+
+  const rghCanvas = document.createElement('canvas');
+  rghCanvas.width = size; rghCanvas.height = size;
+  const rghCtx = rghCanvas.getContext('2d')!;
+  const rghImg = rghCtx.createImageData(size, size);
+
+  // Seamless warm American walnut fine wood grain along X axis
+  for (let y = 0; y < size; y++) {
+    const ny = y / size;
+    for (let x = 0; x < size; x++) {
+      const nx = x / size;
+      const warp = tileableNoise2D(nx, ny, 3, 211) * 0.25;
+      const ring = Math.sin((ny * 14 + warp * 8) * Math.PI * 2) * 0.5 + 0.5;
+      const fiber = tileableNoise2D(nx, ny * 6, 16, 223);
+      const pore = hash2D(x, y, 229);
+      const tone = 0.52 * ring + 0.36 * fiber + 0.12 * pore;
+
+      const idx = (y * size + x) * 4;
+      colImg.data[idx]     = Math.round((0.30 + tone * 0.16) * 255);
+      colImg.data[idx + 1] = Math.round((0.21 + tone * 0.12) * 255);
+      colImg.data[idx + 2] = Math.round((0.15 + tone * 0.08) * 255);
+      colImg.data[idx + 3] = 255;
+
+      const bv = Math.round((0.30 + tone * 0.55) * 255);
+      bmpImg.data[idx] = bmpImg.data[idx + 1] = bmpImg.data[idx + 2] = bv;
+      bmpImg.data[idx + 3] = 255;
+
+      const rv = Math.round((0.46 + (1 - tone) * 0.24) * 255);
+      rghImg.data[idx] = rghImg.data[idx + 1] = rghImg.data[idx + 2] = rv;
+      rghImg.data[idx + 3] = 255;
+    }
+  }
+
+  colCtx.putImageData(colImg, 0, 0);
+  bmpCtx.putImageData(bmpImg, 0, 0);
+  rghCtx.putImageData(rghImg, 0, 0);
+
+  const setup = (canvas: HTMLCanvasElement, isColor: boolean) => {
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(2.0, 1.0);
+    tex.anisotropy = maxAniso;
+    return tex;
+  };
+
+  return {
+    map: setup(colCanvas, true),
+    bumpMap: setup(bmpCanvas, false),
+    roughnessMap: setup(rghCanvas, false)
+  };
+}
+
+function createBenchShadowTex(): THREE.CanvasTexture {
+  const size = 256;
+  const c = document.createElement('canvas');
+  c.width = size; c.height = size;
+  const ctx = c.getContext('2d')!;
+  ctx.clearRect(0, 0, size, size);
+
+  ctx.save();
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.52)';
+  ctx.shadowBlur = 32;
+  ctx.fillRect(36, 56, size - 72, size - 112);
+  ctx.restore();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+export interface ObstacleBox {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+}
+
 export interface BuiltGallery {
   roomGroup: THREE.Group;
   floorMesh: THREE.Mesh;
   artworks: ArtworkEntity[];
   interactiveMeshes: THREE.Object3D[];
+  obstacles: ObstacleBox[];
   applyMood: (mood: GalleryMood) => void;
 }
 
@@ -496,6 +591,79 @@ export function buildGalleryRoom(
     interactiveMeshes.push(entity.canvasMesh);
   }
 
+  // Minimalist Architectural Gallery Bench (Warm Walnut Slab + Dark Stone Plinths)
+  // Provides human-scale reference in lower foreground without obstructing main North wall artworks
+  const benchGroup = new THREE.Group();
+  const benchW = 1.84;
+  const benchD = 0.50;
+  const benchH = 0.43;
+  const benchPosX = 0.0;
+  const benchPosZ = 0.78;
+  benchGroup.position.set(benchPosX, 0, benchPosZ);
+
+  const walnutMaps = createWalnutWoodMaps(maxAniso);
+  const benchTopMat = new THREE.MeshStandardMaterial({
+    map: walnutMaps.map,
+    bumpMap: walnutMaps.bumpMap,
+    bumpScale: 0.003,
+    roughnessMap: walnutMaps.roughnessMap,
+    color: new THREE.Color('#d8c7b6'),
+    roughness: 0.56,
+    metalness: 0.02,
+    envMapIntensity: 0.42
+  });
+  const benchLegMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color('#2c2d33'),
+    roughness: 0.72,
+    metalness: 0.16,
+    envMapIntensity: 0.38
+  });
+
+  const seatThick = 0.064;
+  const seatMesh = new THREE.Mesh(new THREE.BoxGeometry(benchW, seatThick, benchD), benchTopMat);
+  seatMesh.position.y = benchH - seatThick * 0.5;
+  benchGroup.add(seatMesh);
+
+  // Subtle recessed underside shadow rail
+  const underRail = new THREE.Mesh(
+    new THREE.BoxGeometry(benchW - 0.18, 0.028, benchD - 0.14),
+    benchLegMat
+  );
+  underRail.position.y = benchH - seatThick - 0.014;
+  benchGroup.add(underRail);
+
+  // Two sculptural architectural plinth legs
+  const legH = benchH - seatThick;
+  const legGeom = new THREE.BoxGeometry(0.11, legH, benchD - 0.09);
+  for (const sx of [-0.62, 0.62]) {
+    const leg = new THREE.Mesh(legGeom, benchLegMat);
+    leg.position.set(sx, legH * 0.5, 0);
+    benchGroup.add(leg);
+  }
+
+  // Soft rectangular contact shadow on basalt floor
+  const benchShadowMat = new THREE.MeshBasicMaterial({
+    map: createBenchShadowTex(),
+    transparent: true,
+    depthWrite: false,
+    opacity: 0.62
+  });
+  const benchShadow = new THREE.Mesh(new THREE.PlaneGeometry(benchW + 0.46, benchD + 0.46), benchShadowMat);
+  benchShadow.rotation.x = -Math.PI / 2;
+  benchShadow.position.y = 0.004;
+  benchGroup.add(benchShadow);
+
+  roomGroup.add(benchGroup);
+
+  const obstacles: ObstacleBox[] = [
+    {
+      minX: benchPosX - benchW * 0.5 - 0.34,
+      maxX: benchPosX + benchW * 0.5 + 0.34,
+      minZ: benchPosZ - benchD * 0.5 - 0.34,
+      maxZ: benchPosZ + benchD * 0.5 + 0.34
+    }
+  ];
+
   // Room Lighting Rig (Balanced museum gallery wash for walls & honed floor)
   const hemiLight = new THREE.HemisphereLight(0xf6f7fa, 0x3b3d44, 1.05);
   scene.add(hemiLight);
@@ -534,6 +702,9 @@ export function buildGalleryRoom(
     doorMat.color.set(isWC ? '#dedfe2' : '#323139');
     trackMat.color.set(isWC ? '#d0d2d6' : '#3d3e46');
     fixtureMat.color.set(isWC ? '#e2e3e6' : '#40424a');
+    benchTopMat.color.set(isWC ? '#d8c7b6' : '#c0ad9a');
+    benchLegMat.color.set(isWC ? '#2c2d33' : '#25242b');
+    benchShadowMat.opacity = isWC ? 0.60 : 0.78;
 
     hemiLight.intensity = isWC ? 1.06 : 0.58;
     hemiLight.color.set(isWC ? 0xf8f7f4 : 0xebe6df);
@@ -553,5 +724,5 @@ export function buildGalleryRoom(
     artworks.forEach(a => a.setMoodStyle(isWC));
   };
 
-  return { roomGroup, floorMesh, artworks, interactiveMeshes, applyMood };
+  return { roomGroup, floorMesh, artworks, interactiveMeshes, obstacles, applyMood };
 }
