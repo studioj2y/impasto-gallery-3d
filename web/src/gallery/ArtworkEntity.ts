@@ -79,11 +79,11 @@ function createLinenCanvasTextures(): { bumpMap: THREE.CanvasTexture; roughnessM
 
   const bumpMap = new THREE.CanvasTexture(bCanvas);
   bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
-  bumpMap.repeat.set(3, 3);
+  bumpMap.channel = 1;
 
   const roughnessMap = new THREE.CanvasTexture(rCanvas);
   roughnessMap.wrapS = roughnessMap.wrapT = THREE.RepeatWrapping;
-  roughnessMap.repeat.set(3, 3);
+  roughnessMap.channel = 1;
 
   return { bumpMap, roughnessMap };
 }
@@ -91,12 +91,16 @@ function createLinenCanvasTextures(): { bumpMap: THREE.CanvasTexture; roughnessM
 const SHARED_SHADOW_TEX = createSoftDropShadowTex();
 const SHARED_LINEN_MAPS = createLinenCanvasTextures();
 
-function applyGalleryWrapUVs(geom: THREE.BoxGeometry, width: number, height: number, depth: number) {
+function applyGalleryExtendUVs(geom: THREE.BoxGeometry, width: number, height: number, depth: number) {
   const pos = geom.attributes.position;
   const norm = geom.attributes.normal;
   const uv = geom.attributes.uv;
-  // Mirror outer 4.5% of painting cleanly around all 4 stretcher sides so corners are seamless
-  const strip = 0.045;
+  const uv1Data = new Float32Array(pos.count * 2);
+
+  // Sample 0.4% inside outer border so JPEG edge artifacts are avoided while extending true edge pigment straight back
+  const edgeInset = 0.004;
+  // Physical linen weave density on channel 1 (uv1): ~8 repeats per meter (crisp & never stretched)
+  const weaveDensity = 8.0;
 
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
@@ -105,26 +109,36 @@ function applyGalleryWrapUVs(geom: THREE.BoxGeometry, width: number, height: num
     const nx = norm.getX(i);
     const ny = norm.getY(i);
 
-    const uFront = x / width + 0.5;
-    const vFront = y / height + 0.5;
-    // 0 at front corner touching the painting face -> 1 at back edge near the wall
-    const wrapT = Math.max(0, Math.min(1, (depth * 0.5 - z) / depth));
+    const uFront = Math.max(edgeInset, Math.min(1.0 - edgeInset, x / width + 0.5));
+    const vFront = Math.max(edgeInset, Math.min(1.0 - edgeInset, y / height + 0.5));
 
     if (nx > 0.5) {
-      // Right side (+X)
-      uv.setXY(i, 1.0 - wrapT * strip, vFront);
+      // Right side (+X): pure straight extension of right edge color back along depth
+      uv.setXY(i, 1.0 - edgeInset, vFront);
+      uv1Data[i * 2] = (z + depth * 0.5) * weaveDensity;
+      uv1Data[i * 2 + 1] = (y + height * 0.5) * weaveDensity;
     } else if (nx < -0.5) {
-      // Left side (-X)
-      uv.setXY(i, wrapT * strip, vFront);
+      // Left side (-X): pure straight extension of left edge color
+      uv.setXY(i, edgeInset, vFront);
+      uv1Data[i * 2] = (z + depth * 0.5) * weaveDensity;
+      uv1Data[i * 2 + 1] = (y + height * 0.5) * weaveDensity;
     } else if (ny > 0.5) {
-      // Top side (+Y)
-      uv.setXY(i, uFront, 1.0 - wrapT * strip);
+      // Top side (+Y): pure straight extension of top edge color
+      uv.setXY(i, uFront, 1.0 - edgeInset);
+      uv1Data[i * 2] = (x + width * 0.5) * weaveDensity;
+      uv1Data[i * 2 + 1] = (z + depth * 0.5) * weaveDensity;
     } else if (ny < -0.5) {
-      // Bottom side (-Y)
-      uv.setXY(i, uFront, wrapT * strip);
+      // Bottom side (-Y): pure straight extension of bottom edge color
+      uv.setXY(i, uFront, edgeInset);
+      uv1Data[i * 2] = (x + width * 0.5) * weaveDensity;
+      uv1Data[i * 2 + 1] = (z + depth * 0.5) * weaveDensity;
+    } else {
+      uv1Data[i * 2] = (x + width * 0.5) * weaveDensity;
+      uv1Data[i * 2 + 1] = (y + height * 0.5) * weaveDensity;
     }
   }
   uv.needsUpdate = true;
+  geom.setAttribute('uv1', new THREE.BufferAttribute(uv1Data, 2));
 }
 
 function createPlaqueTexture(title: string, subtitle: string, size: [number, number], maxAniso: number): THREE.CanvasTexture {
@@ -214,15 +228,15 @@ export class ArtworkEntity {
     cleat.position.z = floatGap * 0.5;
     this.group.add(cleat);
 
-    // 2. Seamless Gallery-Wrapped Canvas Stretcher (painting extends continuously around all 4 edges)
+    // 2. Pure Edge-Extended Canvas Stretcher (outer edge colors extend straight back, uv1 keeps crisp linen grain)
     const stretcherGeom = new THREE.BoxGeometry(W, H, depth);
-    applyGalleryWrapUVs(stretcherGeom, W, H, depth);
+    applyGalleryExtendUVs(stretcherGeom, W, H, depth);
     this.stretcherMat = new THREE.MeshStandardMaterial({
       color: new THREE.Color(config.edgeColor ?? '#ebe7e0'),
       bumpMap: SHARED_LINEN_MAPS.bumpMap,
-      bumpScale: 0.0016,
+      bumpScale: 0.0022,
       roughnessMap: SHARED_LINEN_MAPS.roughnessMap,
-      roughness: 0.86,
+      roughness: 0.88,
       metalness: 0.0,
       envMapIntensity: 0.24
     });
