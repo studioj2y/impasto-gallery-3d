@@ -39,20 +39,40 @@
       <strong>点击画作近距离赏析厚涂笔触</strong>
     </div>
 
-    <!-- Inspect Mode Top-Right Controls -->
-    <aside id="inspect-panel" class="glass-panel hidden">
-      <div class="panel-head">
-        <div>
-          <div id="inspect-title" class="art-title">画作标题</div>
-          <div id="inspect-meta" class="art-meta">140 × 105 cm · Acrylic Impasto</div>
-        </div>
-        <button id="btn-exit-inspect" class="close-btn" title="返回展厅漫游 (ESC)">返回展厅</button>
+    <!-- Minimal Non-Obstructing Inspect Caption Bar (Bottom Center) -->
+    <div id="inspect-bar" class="glass-pill hidden">
+      <button id="btn-prev-art" class="bar-icon-btn" title="上一幅">←</button>
+      <div class="inspect-caption">
+        <span id="inspect-title" class="caption-title">画作标题</span>
+        <span class="sep">·</span>
+        <span id="inspect-meta" class="caption-meta">140 × 105 cm</span>
       </div>
+      <button id="btn-next-art" class="bar-icon-btn" title="下一幅">→</button>
+      <span class="v-divider"></span>
+      <button id="btn-reset-view" class="bar-text-btn" title="回正视角">回正</button>
+      <button id="btn-exit-inspect" class="bar-close-btn" title="返回展厅漫游 (ESC)">返回</button>
+    </div>
 
-      <div class="nav-row">
-        <button id="btn-prev-art" class="sub-btn">← 上一幅</button>
-        <button id="btn-reset-view" class="sub-btn">回正视角</button>
-        <button id="btn-next-art" class="sub-btn">下一幅 →</button>
+    <!-- Low-Profile Bottom-Right Trigger for Collapsible Rendering/Optical Tuning -->
+    <button id="btn-toggle-tuning" class="tuning-fab" title="光学与渲染参数调试" aria-label="光学与渲染参数调试">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <line x1="4" y1="21" x2="4" y2="14"></line>
+        <line x1="4" y1="10" x2="4" y2="3"></line>
+        <line x1="12" y1="21" x2="12" y2="12"></line>
+        <line x1="12" y1="8" x2="12" y2="3"></line>
+        <line x1="20" y1="21" x2="20" y2="16"></line>
+        <line x1="20" y1="12" x2="20" y2="3"></line>
+        <line x1="1" y1="14" x2="7" y2="14"></line>
+        <line x1="9" y1="8" x2="15" y2="8"></line>
+        <line x1="17" y1="16" x2="23" y2="16"></line>
+      </svg>
+    </button>
+
+    <!-- Collapsible Advanced Tuning Drawer (Hidden by Default) -->
+    <aside id="tuning-drawer" class="glass-panel hidden">
+      <div class="panel-head">
+        <div class="drawer-title">光学与渲染调试</div>
+        <button id="btn-close-tuning" class="mini-btn" title="收起面板">收起</button>
       </div>
 
       <div class="section">
@@ -177,7 +197,7 @@
       </div>
 
       <div class="inspect-tip">
-        滚轮缩放微距 · 左键拖拽可 45° 侧看刀锋立体起伏 · 按 ESC 退出
+        滚轮缩放微距 · 左键拖拽可 45° 侧看刀锋立体起伏 · 按 ESC 退出赏析
       </div>
     </aside>
 

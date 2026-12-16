@@ -74,9 +74,21 @@ async function boot() {
   applyMoodAll(currentMood);
 
   // UI Elements
-  const inspectPanel = document.getElementById('inspect-panel')!;
+  const inspectBar = document.getElementById('inspect-bar')!;
   const exploreHint = document.getElementById('explore-hint')!;
   const hoverLabel = document.getElementById('hover-label')!;
+  const tuningDrawer = document.getElementById('tuning-drawer')!;
+  const btnToggleTuning = document.getElementById('btn-toggle-tuning')!;
+  const btnCloseTuning = document.getElementById('btn-close-tuning')!;
+
+  const setTuningOpen = (open: boolean) => {
+    tuningDrawer.classList.toggle('hidden', !open);
+    btnToggleTuning.classList.toggle('active', open);
+  };
+  btnToggleTuning.addEventListener('click', () => {
+    setTuningOpen(tuningDrawer.classList.contains('hidden'));
+  });
+  btnCloseTuning.addEventListener('click', () => setTuningOpen(false));
 
   const inspectTitle = document.getElementById('inspect-title')!;
   const inspectMeta = document.getElementById('inspect-meta')!;
@@ -124,13 +136,14 @@ async function boot() {
       onSelectArtwork: (art) => {
         activeArtwork = art;
         syncSlidersFromArtwork(art);
-        inspectPanel.classList.remove('hidden');
+        inspectBar.classList.remove('hidden');
         exploreHint.classList.add('hidden');
       },
       onExitInspect: () => {
         activeArtwork = null;
-        inspectPanel.classList.add('hidden');
+        inspectBar.classList.add('hidden');
         exploreHint.classList.remove('hidden');
+        setTuningOpen(false);
       },
       onHoverChange: (label, x, y) => {
         if (!label) {
@@ -398,9 +411,11 @@ async function boot() {
           try {
             const preview = await loader.loadPreview(art.config);
             art.material.setOriginalTexture(preview.origTex);
+            art.setWrappedEdgeTexture(preview.origTex);
             previewCount++;
             if (preview.offlineMaps) {
               art.material.setPackedMaps(preview.offlineMaps.albedo, preview.offlineMaps.normal, preview.offlineMaps.data);
+              art.setWrappedEdgeTexture(preview.offlineMaps.albedo);
               doneCount++;
             } else if (preview.prepared) {
               extractQueue.push({ art, prepared: preview.prepared });
@@ -428,6 +443,7 @@ async function boot() {
         try {
           const maps = await loader.extractPrepared(item.prepared);
           item.art.material.setPackedMaps(maps.albedo, maps.normal, maps.data);
+          item.art.setWrappedEdgeTexture(maps.albedo);
         } catch (err) {
           failedCount++;
           console.error(`展品 ${item.art.config.id} 厚涂贴图提取失败:`, err);

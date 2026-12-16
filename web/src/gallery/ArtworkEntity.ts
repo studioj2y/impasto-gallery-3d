@@ -91,34 +91,75 @@ function createLinenCanvasTextures(): { bumpMap: THREE.CanvasTexture; roughnessM
 const SHARED_SHADOW_TEX = createSoftDropShadowTex();
 const SHARED_LINEN_MAPS = createLinenCanvasTextures();
 
-function createPlaqueTexture(title: string, subtitle: string, size: [number, number]): THREE.CanvasTexture {
+function applyGalleryWrapUVs(geom: THREE.BoxGeometry, width: number, height: number, depth: number) {
+  const pos = geom.attributes.position;
+  const norm = geom.attributes.normal;
+  const uv = geom.attributes.uv;
+  // Mirror outer 4.5% of painting cleanly around all 4 stretcher sides so corners are seamless
+  const strip = 0.045;
+
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const nx = norm.getX(i);
+    const ny = norm.getY(i);
+
+    const uFront = x / width + 0.5;
+    const vFront = y / height + 0.5;
+    // 0 at front corner touching the painting face -> 1 at back edge near the wall
+    const wrapT = Math.max(0, Math.min(1, (depth * 0.5 - z) / depth));
+
+    if (nx > 0.5) {
+      // Right side (+X)
+      uv.setXY(i, 1.0 - wrapT * strip, vFront);
+    } else if (nx < -0.5) {
+      // Left side (-X)
+      uv.setXY(i, wrapT * strip, vFront);
+    } else if (ny > 0.5) {
+      // Top side (+Y)
+      uv.setXY(i, uFront, 1.0 - wrapT * strip);
+    } else if (ny < -0.5) {
+      // Bottom side (-Y)
+      uv.setXY(i, uFront, wrapT * strip);
+    }
+  }
+  uv.needsUpdate = true;
+}
+
+function createPlaqueTexture(title: string, subtitle: string, size: [number, number], maxAniso: number): THREE.CanvasTexture {
   const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 192;
+  c.width = 768;
+  c.height = 320;
   const ctx = c.getContext('2d')!;
 
-  ctx.fillStyle = '#f6f6f7';
-  ctx.fillRect(0, 0, 512, 192);
-  ctx.strokeStyle = 'rgba(0,0,0,0.08)';
-  ctx.lineWidth = 4;
-  ctx.strokeRect(2, 2, 508, 188);
+  ctx.fillStyle = '#f7f6f3';
+  ctx.fillRect(0, 0, 768, 320);
+  ctx.strokeStyle = 'rgba(20, 22, 28, 0.11)';
+  ctx.lineWidth = 5;
+  ctx.strokeRect(3, 3, 762, 314);
 
-  ctx.fillStyle = '#1b1d22';
-  ctx.font = '600 34px "PingFang SC", "Noto Sans SC", "Microsoft YaHei", -apple-system, sans-serif';
-  ctx.fillText(title.slice(0, 26), 28, 66);
+  // Subtle accent rule on left margin
+  ctx.fillStyle = 'rgba(27, 29, 34, 0.16)';
+  ctx.fillRect(38, 44, 4, 232);
 
-  ctx.fillStyle = '#5a606c';
-  ctx.font = '400 22px "PingFang SC", "Noto Sans SC", "Microsoft YaHei", -apple-system, sans-serif';
-  ctx.fillText(subtitle.slice(0, 36), 28, 108);
+  ctx.fillStyle = '#181a20';
+  ctx.font = '600 54px "PingFang SC", "Noto Sans SC", "Microsoft YaHei", -apple-system, sans-serif';
+  ctx.fillText(title.slice(0, 22), 62, 112);
+
+  ctx.fillStyle = '#4f5561';
+  ctx.font = '400 32px "PingFang SC", "Noto Sans SC", "Microsoft YaHei", -apple-system, sans-serif';
+  ctx.fillText(subtitle.slice(0, 32), 62, 180);
 
   const cmW = Math.round(size[0] * 100);
   const cmH = Math.round(size[1] * 100);
-  ctx.fillStyle = '#7c828f';
-  ctx.font = '400 20px monospace';
-  ctx.fillText(`${cmW} × ${cmH} cm`, 28, 152);
+  ctx.fillStyle = '#6c7280';
+  ctx.font = '500 30px ui-monospace, SFMono-Regular, Menlo, monospace';
+  ctx.fillText(`${cmW} × ${cmH} cm`, 62, 248);
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAniso;
   tex.needsUpdate = true;
   return tex;
 }
@@ -138,15 +179,16 @@ export class ArtworkEntity {
   public currentLightPos = new THREE.Vector3();
 
   private dropShadowMat: THREE.MeshBasicMaterial;
+  private stretcherMat: THREE.MeshStandardMaterial;
   private plaqueEdgeMat: THREE.MeshStandardMaterial;
 
-  constructor(config: ArtworkConfig) {
+  constructor(config: ArtworkConfig, maxAniso = 4) {
     this.config = config;
     this.params = { ...config.material };
 
     const [W, H] = config.physicalSize;
     const depth = config.canvasDepth ?? 0.045;
-    const floatGap = 0.007;
+    const floatGap = 0.005;
 
     // 1. Soft rectangular museum drop shadow directly behind stretcher
     this.dropShadowMat = new THREE.MeshBasicMaterial({
@@ -163,8 +205,8 @@ export class ArtworkEntity {
     shadowMesh.position.set(0.008, -0.012, 0.0015);
     this.group.add(shadowMesh);
 
-    // 1b. Recessed shadow-gap hanging cleat so canvas floats subtly off the wall
-    const cleatInset = Math.min(0.028, Math.min(W, H) * 0.12);
+    // 1b. Deeply recessed hidden hanging cleat (never exposed around edges)
+    const cleatInset = Math.min(0.055, Math.min(W, H) * 0.24);
     const cleat = new THREE.Mesh(
       new THREE.BoxGeometry(W - cleatInset * 2, H - cleatInset * 2, floatGap + 0.002),
       new THREE.MeshStandardMaterial({ color: 0x1a1b1f, roughness: 0.95, metalness: 0.0 })
@@ -172,43 +214,43 @@ export class ArtworkEntity {
     cleat.position.z = floatGap * 0.5;
     this.group.add(cleat);
 
-    // 2. Frameless gallery-wrapped linen stretcher bar with woven canvas grain on edges
-    const stretcher = new THREE.Mesh(
-      new THREE.BoxGeometry(W, H, depth),
-      new THREE.MeshStandardMaterial({
-        color: new THREE.Color(config.edgeColor ?? '#ebe7e0'),
-        bumpMap: SHARED_LINEN_MAPS.bumpMap,
-        bumpScale: 0.0038,
-        roughnessMap: SHARED_LINEN_MAPS.roughnessMap,
-        roughness: 0.90,
-        metalness: 0.0,
-        envMapIntensity: 0.28
-      })
-    );
+    // 2. Seamless Gallery-Wrapped Canvas Stretcher (painting extends continuously around all 4 edges)
+    const stretcherGeom = new THREE.BoxGeometry(W, H, depth);
+    applyGalleryWrapUVs(stretcherGeom, W, H, depth);
+    this.stretcherMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(config.edgeColor ?? '#ebe7e0'),
+      bumpMap: SHARED_LINEN_MAPS.bumpMap,
+      bumpScale: 0.0016,
+      roughnessMap: SHARED_LINEN_MAPS.roughnessMap,
+      roughness: 0.86,
+      metalness: 0.0,
+      envMapIntensity: 0.24
+    });
+    const stretcher = new THREE.Mesh(stretcherGeom, this.stretcherMat);
     stretcher.position.z = floatGap + depth * 0.5;
     this.group.add(stretcher);
 
-    // 3. 1x1 Impasto PBR Painting Quad mounted cleanly in front of stretcher (zero clipping)
+    // 3. 1x1 Impasto PBR Painting Quad mounted flush in front of wrapped stretcher
     this.material = new ImpastoMaterial([W, H], this.params, config.spotKelvin ?? 3900);
     this.canvasMesh = new THREE.Mesh(new THREE.PlaneGeometry(W, H, 1, 1), this.material);
-    this.canvasMesh.position.z = floatGap + depth + 0.0012;
+    this.canvasMesh.position.z = floatGap + depth + 0.0006;
     this.canvasMesh.userData = { artworkId: config.id, type: 'artwork' };
     this.group.add(this.canvasMesh);
 
-    // 4. Tactile 3D Museum Wall Plaque (4mm foamboard with subtle backing shadow)
-    const plaqueW = Math.min(0.16, Math.max(0.11, W * 0.16));
-    const plaqueH = plaqueW * (192 / 512);
-    const plaqueDepth = 0.0045;
+    // 4. Enlarged, Legible 3D Museum Wall Plaque below artwork
+    const plaqueW = Math.min(0.32, Math.max(0.22, W * 0.28));
+    const plaqueH = plaqueW * (320 / 768);
+    const plaqueDepth = 0.005;
     this.plaqueEdgeMat = new THREE.MeshStandardMaterial({
       color: 0xdcdde0,
       roughness: 0.86,
       metalness: 0.0
     });
     const plaqueFrontMat = new THREE.MeshStandardMaterial({
-      map: createPlaqueTexture(config.title, config.subtitle, [W, H]),
-      roughness: 0.78,
+      map: createPlaqueTexture(config.title, config.subtitle, [W, H], maxAniso),
+      roughness: 0.76,
       metalness: 0.0,
-      envMapIntensity: 0.22
+      envMapIntensity: 0.20
     });
     const plaque = new THREE.Mesh(
       new THREE.BoxGeometry(plaqueW, plaqueH, plaqueDepth),
@@ -221,8 +263,16 @@ export class ArtworkEntity {
         this.plaqueEdgeMat
       ]
     );
-    plaque.position.set(W * 0.5 - plaqueW * 0.5, -H * 0.5 - 0.068, plaqueDepth * 0.5 + 0.001);
+    const plaqueX = W < 0.45 ? 0 : (W * 0.5 - plaqueW * 0.5);
+    const plaqueY = -H * 0.5 - plaqueH * 0.5 - 0.058;
+    plaque.position.set(plaqueX, plaqueY, plaqueDepth * 0.5 + 0.001);
     this.group.add(plaque);
+  }
+
+  setWrappedEdgeTexture(tex: THREE.Texture) {
+    this.stretcherMat.map = tex;
+    this.stretcherMat.color.set('#ffffff');
+    this.stretcherMat.needsUpdate = true;
   }
 
   syncWorldTransforms(roomHeight: number) {
@@ -271,7 +321,7 @@ export class ArtworkEntity {
     const hFov = 2 * Math.atan(Math.tan(vFov / 2) * aspect);
     const distV = (H * 0.5) / Math.tan(vFov / 2);
     const distH = (W * 0.5) / Math.tan(hFov / 2);
-    // Keep small mini canvases close enough to appreciate brushwork
-    return Math.max(0.68, Math.max(distV, distH) * 1.38);
+    // Keep artwork comfortably framed with breathing room above minimal bottom caption bar
+    return Math.max(0.72, Math.max(distV, distH) * 1.44);
   }
 }

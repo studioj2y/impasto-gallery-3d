@@ -471,7 +471,7 @@ export function buildGalleryRoom(
   const lensMat = new THREE.MeshBasicMaterial({ color: 0xfff2dc });
 
   for (const artCfg of config.artworks) {
-    const entity = new ArtworkEntity(artCfg);
+    const entity = new ArtworkEntity(artCfg, maxAniso);
     placeOnWall(entity.group, artCfg.wall, artCfg.offsetX, artCfg.centerY);
     roomGroup.add(entity.group);
     entity.syncWorldTransforms(H);
