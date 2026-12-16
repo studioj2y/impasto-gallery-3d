@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Impasto Gallery 3D · 虚拟厚涂美术馆</title>
+</head>
+<body>
+  <div id="app">
+    <div id="canvas-container"></div>
+
+    <!-- Top-Left Minimal Gallery Header -->
+    <header id="top-bar" class="glass-bar">
+      <div class="brand">
+        <span class="dot"></span>
+        <div>
+          <h1 id="gallery-title">IMPASTO GALLERY</h1>
+          <p id="gallery-sub">加载展厅中...</p>
+        </div>
+      </div>
+
+      <div class="bar-actions">
+        <div class="seg-group" id="mood-switch" title="切换展厅空间光影氛围">
+          <button data-mood="whitecube" class="seg-btn active">白盒美术馆</button>
+          <button data-mood="night" class="seg-btn">微暗夜展</button>
+        </div>
+        <button id="btn-overview" class="icon-btn" title="回到展厅入口视角">入口视角</button>
+      </div>
+    </header>
+
+    <!-- Bottom Explore Hint -->
+    <div id="explore-hint" class="glass-pill">
+      <span>WASD / 方向键漫游</span>
+      <span class="sep">·</span>
+      <span>拖拽环顾</span>
+      <span class="sep">·</span>
+      <span>点击地面移动</span>
+      <span class="sep">·</span>
+      <strong>点击画作近距离赏析厚涂笔触</strong>
+    </div>
+
+    <!-- Inspect Mode Top-Right Controls -->
+    <aside id="inspect-panel" class="glass-panel hidden">
+      <div class="panel-head">
+        <div>
+          <div id="inspect-title" class="art-title">画作标题</div>
+          <div id="inspect-meta" class="art-meta">140 × 105 cm · Acrylic Impasto</div>
+        </div>
+        <button id="btn-exit-inspect" class="close-btn" title="返回展厅漫游 (ESC)">返回展厅</button>
+      </div>
+
+      <div class="nav-row">
+        <button id="btn-prev-art" class="sub-btn">← 上一幅</button>
+        <button id="btn-reset-view" class="sub-btn">回正视角</button>
+        <button id="btn-next-art" class="sub-btn">下一幅 →</button>
+      </div>
+
+      <div class="section">
+        <div class="section-label">渲染对比模式</div>
+        <div class="seg-group full" id="render-mode-switch">
+          <button data-mode="0" class="seg-btn">1. 原始平面</button>
+          <button data-mode="1" class="seg-btn">2. 基础 PBR</button>
+          <button data-mode="2" class="seg-btn active">3. 厚涂 PBR v2</button>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="section-label">赏析光学微调</div>
+
+        <label class="slider-row">
+          <div class="slider-head">
+            <span>掠射控灯模式</span>
+            <span id="val-light-mode" class="mono">鼠标跟随</span>
+          </div>
+          <div class="seg-group full" id="inspect-light-switch">
+            <button data-lmode="mouse" class="seg-btn active">鼠标扫光</button>
+            <button data-lmode="auto" class="seg-btn">自动缓扫</button>
+            <button data-lmode="fixed" class="seg-btn">展厅定光</button>
+          </div>
+        </label>
+
+        <label class="slider-row">
+          <div class="slider-head">
+            <span>颜料物理厚度 (POM)</span>
+            <span id="val-pom" class="mono">14.0mm</span>
+          </div>
+          <input id="slider-pom" type="range" min="0" max="26" step="0.5" value="14" />
+        </label>
+
+        <label class="slider-row">
+          <div class="slider-head">
+            <span>彩色笔触自阴影</span>
+            <span id="val-shadow" class="mono">0.72</span>
+          </div>
+          <input id="slider-shadow" type="range" min="0" max="1" step="0.02" value="0.72" />
+        </label>
+
+        <label class="slider-row">
+          <div class="slider-head">
+            <span>奶油柔光 (SSS)</span>
+            <span id="val-sss" class="mono">0.55</span>
+          </div>
+          <input id="slider-sss" type="range" min="0" max="1" step="0.02" value="0.55" />
+        </label>
+
+        <label class="slider-row">
+          <div class="slider-head">
+            <span>丙烯双层清漆</span>
+            <span id="val-coat" class="mono">0.68</span>
+          </div>
+          <input id="slider-coat" type="range" min="0" max="1" step="0.02" value="0.68" />
+        </label>
+      </div>
+
+      <div class="inspect-tip">
+        滚轮缩放微距 · 左键拖拽可 45° 侧看刀锋立体起伏 · 按 ESC 退出
+      </div>
+    </aside>
+
+    <!-- Hover Artwork Reticle / Label -->
+    <div id="hover-label" class="glass-pill hidden"></div>
+
+    <!-- Toast -->
+    <div id="toast" class="glass-pill"></div>
+  </div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

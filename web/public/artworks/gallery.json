@@ -1,0 +1,249 @@
+{
+  "title": "IMPASTO GALLERY · 粉彩厚涂个展",
+  "defaultMood": "whitecube",
+  "room": {
+    "width": 9.4,
+    "depth": 8.0,
+    "height": 3.85
+  },
+  "spawn": {
+    "position": [
+      0.55,
+      1.56,
+      2.75
+    ],
+    "lookAt": [
+      -0.35,
+      1.54,
+      -3.6
+    ]
+  },
+  "doors": [
+    {
+      "id": "studio-door",
+      "label": "PRIVATE STUDIO · 自定义策展室 (Phase 2)",
+      "wall": "east",
+      "offsetX": -2.35,
+      "width": 1.12,
+      "height": 2.38
+    }
+  ],
+  "artworks": [
+    {
+      "id": "work-09",
+      "title": "与你心意相通",
+      "subtitle": "No.547 · 丙烯厚涂布面作品",
+      "year": "2026",
+      "mode": "jpeg",
+      "source": "./artworks/09-yunixinyixiangtong.jpg",
+      "wall": "west",
+      "offsetX": -0.95,
+      "centerY": 1.56,
+      "physicalSize": [
+        1.303,
+        0.97
+      ],
+      "canvasDepth": 0.048,
+      "edgeColor": "#beb1a5",
+      "spotKelvin": 3900,
+      "material": {
+        "pomMm": 15.0,
+        "shadowStrength": 0.74,
+        "sssStrength": 0.58,
+        "clearcoat": 0.7
+      }
+    },
+    {
+      "id": "work-08",
+      "title": "星夜有你",
+      "subtitle": "No.546 · 丙烯厚涂布面作品",
+      "year": "2026",
+      "mode": "jpeg",
+      "source": "./artworks/08-xingyeyouni.jpg",
+      "wall": "north",
+      "offsetX": -3.15,
+      "centerY": 1.54,
+      "physicalSize": [
+        0.3,
+        0.3
+      ],
+      "canvasDepth": 0.032,
+      "edgeColor": "#998bb6",
+      "spotKelvin": 4050,
+      "material": {
+        "pomMm": 12.5,
+        "shadowStrength": 0.72,
+        "sssStrength": 0.5,
+        "clearcoat": 0.72
+      }
+    },
+    {
+      "id": "work-07",
+      "title": "不哭",
+      "subtitle": "No.545 · 丙烯厚涂布面作品",
+      "year": "2026",
+      "mode": "jpeg",
+      "source": "./artworks/07-buku.jpg",
+      "wall": "north",
+      "offsetX": -1.98,
+      "centerY": 1.54,
+      "physicalSize": [
+        0.2,
+        0.2
+      ],
+      "canvasDepth": 0.028,
+      "edgeColor": "#d6d1ce",
+      "spotKelvin": 3900,
+      "material": {
+        "pomMm": 11.5,
+        "shadowStrength": 0.66,
+        "sssStrength": 0.58,
+        "clearcoat": 0.66
+      }
+    },
+    {
+      "id": "work-06",
+      "title": "你说花很衬我",
+      "subtitle": "No.544 · 丙烯厚涂布面作品",
+      "year": "2026",
+      "mode": "jpeg",
+      "source": "./artworks/06-nishuohuahenchenwo.jpg",
+      "wall": "north",
+      "offsetX": -0.15,
+      "centerY": 1.62,
+      "physicalSize": [
+        0.97,
+        1.303
+      ],
+      "canvasDepth": 0.048,
+      "edgeColor": "#d9c9b9",
+      "spotKelvin": 3850,
+      "material": {
+        "pomMm": 15.0,
+        "shadowStrength": 0.72,
+        "sssStrength": 0.62,
+        "clearcoat": 0.68
+      }
+    },
+    {
+      "id": "work-05",
+      "title": "温暖的一天",
+      "subtitle": "No.543 · 丙烯厚涂布面作品",
+      "year": "2026",
+      "mode": "jpeg",
+      "source": "./artworks/05-wennuandeyitian.jpg",
+      "wall": "north",
+      "offsetX": 1.68,
+      "centerY": 1.54,
+      "physicalSize": [
+        0.2,
+        0.2
+      ],
+      "canvasDepth": 0.028,
+      "edgeColor": "#d1c3c0",
+      "spotKelvin": 3900,
+      "material": {
+        "pomMm": 12.0,
+        "shadowStrength": 0.68,
+        "sssStrength": 0.6,
+        "clearcoat": 0.66
+      }
+    },
+    {
+      "id": "work-04",
+      "title": "该我闪亮登场啦",
+      "subtitle": "No.542 · 丙烯厚涂布面作品",
+      "year": "2026",
+      "mode": "jpeg",
+      "source": "./artworks/04-gaiwoshanliangdengchangla.jpg",
+      "wall": "north",
+      "offsetX": 3.05,
+      "centerY": 1.54,
+      "physicalSize": [
+        0.3,
+        0.3
+      ],
+      "canvasDepth": 0.032,
+      "edgeColor": "#d2cfc7",
+      "spotKelvin": 3950,
+      "material": {
+        "pomMm": 12.5,
+        "shadowStrength": 0.7,
+        "sssStrength": 0.56,
+        "clearcoat": 0.68
+      }
+    },
+    {
+      "id": "work-01",
+      "title": "花间心安",
+      "subtitle": "No.539 · 丙烯厚涂布面作品",
+      "year": "2026",
+      "mode": "jpeg",
+      "source": "./artworks/01-huajianxinan.jpg",
+      "wall": "east",
+      "offsetX": 1.85,
+      "centerY": 1.55,
+      "physicalSize": [
+        0.5,
+        0.5
+      ],
+      "canvasDepth": 0.038,
+      "edgeColor": "#cbb2b9",
+      "spotKelvin": 3900,
+      "material": {
+        "pomMm": 13.5,
+        "shadowStrength": 0.7,
+        "sssStrength": 0.58,
+        "clearcoat": 0.66
+      }
+    },
+    {
+      "id": "work-02",
+      "title": "一切都在加速",
+      "subtitle": "No.540 · 丙烯厚涂布面作品",
+      "year": "2026",
+      "mode": "jpeg",
+      "source": "./artworks/02-yiqiedouzaijiasu.jpg",
+      "wall": "east",
+      "offsetX": 0.15,
+      "centerY": 1.55,
+      "physicalSize": [
+        0.38,
+        0.455
+      ],
+      "canvasDepth": 0.036,
+      "edgeColor": "#cfc0bc",
+      "spotKelvin": 3950,
+      "material": {
+        "pomMm": 13.5,
+        "shadowStrength": 0.72,
+        "sssStrength": 0.56,
+        "clearcoat": 0.68
+      }
+    },
+    {
+      "id": "work-03",
+      "title": "不言亦懂",
+      "subtitle": "No.541 · 丙烯厚涂布面作品",
+      "year": "2026",
+      "mode": "jpeg",
+      "source": "./artworks/03-buyanyidong.jpg",
+      "wall": "west",
+      "offsetX": 1.45,
+      "centerY": 1.54,
+      "physicalSize": [
+        0.5,
+        0.5
+      ],
+      "canvasDepth": 0.038,
+      "edgeColor": "#dfc5c0",
+      "spotKelvin": 3900,
+      "material": {
+        "pomMm": 13.5,
+        "shadowStrength": 0.7,
+        "sssStrength": 0.6,
+        "clearcoat": 0.66
+      }
+    }
+  ]
+}
